@@ -1,0 +1,1823 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DTC Mesh RF Monitor Pro</title>
+
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<style>
+  /* * Removed Google Fonts @import for Air-gapped network compatibility.
+   * Using native system fonts for zero-latency rendering.
+   */
+
+  :root {
+    /* System safe sans-serif stack */
+    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    /* System safe monospace stack */
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #0f172a; /* slate-900 */
+    color: #e2e8f0; /* slate-200 */
+    overflow-x: hidden;
+  }
+
+  /* Subtle background pattern */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: radial-gradient(rgba(56, 189, 248, 0.05) 1px, transparent 1px);
+    background-size: 24px 24px;
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  /* Custom Scrollbar */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #0f172a; }
+  ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+  /* Pulse Animation */
+  .pulse-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .pulse-dot.live { background: #10b981; animation: blink 1.5s ease-in-out infinite; box-shadow: 0 0 8px #10b981; }
+  .pulse-dot.hist { background: #f59e0b; }
+  .pulse-dot.err  { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+  .pulse-dot.idle { background: #64748b; }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* Tabs */
+  .tab-content { display: none; animation: fadeIn 0.3s ease; }
+  .tab-content.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Range Slider */
+  input[type=range] {
+    -webkit-appearance: none;
+    background: transparent;
+  }
+  input[type=range]::-webkit-slider-runnable-track {
+    width: 100%; height: 6px;
+    background: #334155; border-radius: 3px;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    height: 16px; width: 16px;
+    border-radius: 50%;
+    background: #38bdf8;
+    margin-top: -5px;
+    cursor: pointer;
+    box-shadow: 0 0 10px rgba(56,189,248,0.5);
+  }
+</style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+<!-- ── HEADER ── -->
+<header class="sticky top-0 z-50 bg-slate-900/80 backdrop-blur-md border-b border-slate-700 shadow-sm">
+  <div class="px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-6">
+      <div class="font-mono text-xl font-bold tracking-wider text-sky-400 drop-shadow-md">
+        DTC <span class="text-emerald-400">MESH</span> MONITOR
+      </div>
+      <div class="flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-full border border-slate-700">
+        <div class="pulse-dot idle" id="statusDot"></div>
+        <span id="statusText" class="text-xs font-semibold text-slate-300 uppercase tracking-wide">לא מחובר</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-4 font-mono text-xs text-slate-400">
+      <div class="flex flex-col text-left">
+        <span class="text-slate-500 uppercase text-[9px]">Last Update</span>
+        <span id="lastUpdate" class="text-slate-200 font-bold">—</span>
+      </div>
+      <div class="h-6 w-px bg-slate-700"></div>
+      <div class="flex flex-col text-left">
+        <span class="text-slate-500 uppercase text-[9px]">Records</span>
+        <span id="recordCount" class="text-slate-200 font-bold">0</span>
+      </div>
+    </div>
+  </div>
+  
+  <!-- TABS -->
+  <div class="px-6 flex gap-2">
+    <button class="tab-btn active px-4 py-3 text-sm font-semibold text-sky-400 border-b-2 border-sky-400 transition-colors" data-target="tab-live" onclick="switchTab('live')">
+      🔴 איסוף חי (Live)
+    </button>
+    <button class="tab-btn px-4 py-3 text-sm font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-colors" data-target="tab-history" onclick="switchTab('history')">
+      📁 ניתוח היסטוריה (ZIP)
+    </button>
+    <button class="tab-btn px-4 py-3 text-sm font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-colors" data-target="tab-chart" onclick="switchTab('chart')">
+      📈 גרפים מגמתיים
+    </button>
+    <button class="tab-btn px-4 py-3 text-sm font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-colors" data-target="tab-export" onclick="switchTab('export')">
+      📊 ייצוא נתונים
+    </button>
+  </div>
+</header>
+
+<main class="flex-1 p-6">
+
+  <!-- ═══════════════════════ LIVE TAB ═══════════════════════ -->
+  <div id="tab-live" class="tab-content active space-y-6">
+    
+    <!-- Controls -->
+    <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-lg flex flex-wrap gap-5 items-end">
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">Node IP Address</label>
+        <input type="text" id="nodeIp" placeholder="192.168.1.100" class="bg-slate-900 border border-slate-600 text-sky-300 text-sm font-mono rounded-lg px-3 py-2 outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 w-40 transition-all">
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">Password</label>
+        <input type="password" id="nodePass" value="Eastwood" class="bg-slate-900 border border-slate-600 text-slate-200 text-sm rounded-lg px-3 py-2 outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 w-32 transition-all">
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">Poll (Sec)</label>
+        <input type="number" id="pollInterval" value="2" min="1" max="60" class="bg-slate-900 border border-slate-600 text-sky-300 text-sm font-mono rounded-lg px-3 py-2 outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 w-24 transition-all">
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">History Buffer</label>
+        <select id="historyLen" class="bg-slate-900 border border-slate-600 text-slate-200 text-sm rounded-lg px-3 py-2 outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 cursor-pointer transition-all">
+          <option value="300">5 דקות</option>
+          <option value="900" selected>15 דקות</option>
+          <option value="1800">30 דקות</option>
+          <option value="3600">שעה</option>
+        </select>
+      </div>
+      
+      <div class="flex gap-2 ms-auto">
+        <button id="btnStart" onclick="startLive()" class="bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold py-2 px-6 rounded-lg shadow-lg shadow-sky-900/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+          ▶ התחל איסוף
+        </button>
+        <button id="btnStop" onclick="stopLive()" disabled class="bg-slate-700 hover:bg-rose-600 text-white text-sm font-bold py-2 px-6 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed border border-slate-600">
+          ■ עצור
+        </button>
+      </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="flex flex-wrap gap-4 items-center bg-slate-800/50 p-3 rounded-lg border border-slate-700/50">
+      <div class="flex items-center gap-3">
+        <span class="text-xs font-semibold text-slate-400">Waveform:</span>
+        <select id="waveformSize" onchange="populateNodeDropdowns()" class="bg-slate-900 border border-slate-600 text-slate-200 text-xs rounded px-2 py-1 outline-none cursor-pointer">
+          <option value="0">אוטומטי</option>
+          <option value="16">Single Mesh (16)</option>
+          <option value="20">MIMO Mesh (20)</option>
+          <option value="24" selected>MeshUltra-M (24)</option>
+          <option value="80">MeshUltra-80 (80)</option>
+        </select>
+      </div>
+      <div class="h-4 w-px bg-slate-600"></div>
+      <div class="flex items-center gap-3">
+        <span class="text-xs font-semibold text-slate-400">הצג Node:</span>
+        <select id="liveNodeFilter" onchange="onLiveNodeFilter(this.value)" class="bg-slate-900 border border-slate-600 text-sky-300 text-xs font-mono rounded px-2 py-1 outline-none cursor-pointer">
+          <option value="all">כל הרשת</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div id="liveStats" class="grid grid-cols-2 md:grid-cols-4 gap-4" style="display:none">
+      <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex flex-col items-center justify-center">
+        <div id="statNodes" class="text-3xl font-mono font-bold text-sky-400">0</div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 mt-1">Nodes פעילים</div>
+      </div>
+      <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex flex-col items-center justify-center">
+        <div id="statSamples" class="text-3xl font-mono font-bold text-emerald-400">0</div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 mt-1">דגימות נאספו</div>
+      </div>
+      <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex flex-col items-center justify-center">
+        <div id="statMinSNR" class="text-3xl font-mono font-bold text-rose-400">—</div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 mt-1">SNR מינימלי ברשת</div>
+      </div>
+      <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex flex-col items-center justify-center">
+        <div id="statAvgSNR" class="text-3xl font-mono font-bold text-amber-400">—</div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 mt-1">SNR ממוצע ברשת</div>
+      </div>
+    </div>
+
+    <!-- Grid -->
+    <div>
+      <h2 class="text-sm font-bold text-slate-300 mb-3 border-b border-slate-700 pb-2">מצב צמתים (Nodes) בזמן אמת</h2>
+      <div id="nodesGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+        <div class="col-span-full py-12 text-center text-slate-500 bg-slate-800/30 rounded-xl border border-slate-700/50 border-dashed">
+          <div class="text-4xl mb-2">📡</div>
+          <div class="text-sm">הזן כתובת IP ולחץ על התחל איסוף</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Log -->
+    <div id="liveLog" class="bg-slate-900 border border-slate-700 rounded-lg p-3 h-32 overflow-y-auto font-mono text-[10px] leading-relaxed space-y-1 shadow-inner">
+      <div class="text-sky-400">[INIT] DTC Mesh Monitor Ready</div>
+    </div>
+
+  </div>
+
+  <!-- ═══════════════════════ HISTORY TAB ═══════════════════════ -->
+  <div id="tab-history" class="tab-content space-y-6">
+    
+    <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-lg flex flex-wrap gap-6 items-center justify-between">
+      <div class="flex items-center gap-4">
+        <label for="zipInput" class="bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/50 text-amber-400 text-sm font-bold py-2.5 px-5 rounded-lg cursor-pointer transition-colors shadow-lg shadow-amber-900/20">
+          📂 בחר קובץ ZIP / JSON מה-SD
+        </label>
+        <input type="file" id="zipInput" accept=".zip,.json" multiple onchange="loadZipFiles(this.files)" class="hidden">
+      </div>
+      <div class="flex gap-8 text-center font-mono">
+        <div>
+          <div class="text-[10px] text-slate-400 uppercase tracking-widest mb-1">סה"כ רשומות</div>
+          <div id="histTotal" class="text-2xl font-bold text-sky-400">0</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-slate-400 uppercase tracking-widest mb-1">טווח זמנים</div>
+          <div id="histRange" class="text-sm font-semibold text-slate-300 mt-1">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Playback & Filter -->
+    <div id="playbackBar" style="display:none" class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-lg space-y-4">
+      
+      <div id="rangeFilter" class="flex flex-wrap gap-4 items-end bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+        <div class="flex flex-col gap-1">
+          <label class="text-[10px] text-slate-400 uppercase">מ-תאריך</label>
+          <input type="datetime-local" id="filterFrom" class="bg-slate-800 border border-slate-600 text-slate-200 text-xs rounded px-2 py-1.5 outline-none">
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-[10px] text-slate-400 uppercase">עד-תאריך</label>
+          <input type="datetime-local" id="filterTo" class="bg-slate-800 border border-slate-600 text-slate-200 text-xs rounded px-2 py-1.5 outline-none">
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-[10px] text-slate-400 uppercase">סינון Node</label>
+          <select id="histNodeFilter" onchange="onHistNodeFilter(this.value)" class="bg-slate-800 border border-slate-600 text-sky-300 text-xs font-mono rounded px-2 py-1.5 outline-none">
+            <option value="all">כל הרשת</option>
+          </select>
+        </div>
+        <button onclick="applyFilter()" class="bg-sky-600/20 text-sky-400 border border-sky-500/50 hover:bg-sky-600/40 text-xs font-bold py-1.5 px-4 rounded transition-colors">סנן רשומות</button>
+        <button onclick="clearFilter()" class="bg-slate-700 text-slate-300 hover:bg-slate-600 text-xs font-bold py-1.5 px-4 rounded transition-colors">נקה</button>
+        <div id="filterCount" class="text-xs font-mono text-emerald-400 ms-auto"></div>
+      </div>
+
+      <div class="flex items-center gap-4">
+        <button id="btnPlay" onclick="togglePlay()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold py-2 px-6 rounded-lg shadow-lg w-28 transition-colors">▶ נגן</button>
+        <button onclick="resetPlayback()" class="bg-slate-700 hover:bg-slate-600 text-white text-sm font-bold py-2 px-4 rounded-lg transition-colors border border-slate-600">⏮ איפוס</button>
+        
+        <select id="pbSpeed" onchange="updatePlaySpeed()" class="bg-slate-900 border border-slate-600 text-slate-300 text-xs rounded-lg px-2 py-2 outline-none">
+          <option value="1000">×1</option>
+          <option value="500" selected>×2</option>
+          <option value="200">×5</option>
+          <option value="100">×10</option>
+          <option value="50">×20</option>
+        </select>
+
+        <div id="pbCurrentTime" class="font-mono text-sm font-bold text-sky-400 w-40 text-center">--:--:--</div>
+        
+        <input type="range" id="pbSlider" min="0" value="0" oninput="seekPlayback(this.value)" class="flex-1">
+        
+        <div id="pbProgress" class="font-mono text-xs text-slate-400 w-20 text-left">0 / 0</div>
+      </div>
+    </div>
+
+    <!-- Grid -->
+    <div>
+      <h2 class="text-sm font-bold text-slate-300 mb-3 border-b border-slate-700 pb-2">מצב צמתים בנקודת הזמן (Snapshot)</h2>
+      <div id="histNodesGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+        <div class="col-span-full py-12 text-center text-slate-500 bg-slate-800/30 rounded-xl border border-slate-700/50 border-dashed">
+          <div class="text-4xl mb-2">📂</div>
+          <div class="text-sm">טען קבצים כדי לנתח היסטוריה</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Log -->
+    <div id="histLog" class="bg-slate-900 border border-slate-700 rounded-lg p-3 h-24 overflow-y-auto font-mono text-[10px] leading-relaxed space-y-1 shadow-inner">
+      <div class="text-slate-400">[INIT] ממתין לטעינת קבצים</div>
+    </div>
+
+  </div>
+
+  <!-- ═══════════════════════ CHART TAB ═══════════════════════ -->
+  <div id="tab-chart" class="tab-content space-y-6">
+    
+    <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-lg flex flex-wrap gap-5 items-end">
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">מקור נתונים</label>
+        <select id="chartSource" onchange="renderCharts()" class="bg-slate-900 border border-slate-600 text-slate-200 text-sm rounded-lg px-3 py-2 outline-none w-40">
+          <option value="live">איסוף חי (Live)</option>
+          <option value="hist">היסטוריה (ZIP)</option>
+        </select>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">מדד להצגה</label>
+        <select id="chartMetric" onchange="onMetricChange()" class="bg-slate-900 border border-slate-600 text-sky-300 text-sm font-bold rounded-lg px-3 py-2 outline-none w-40">
+          <option value="snr">SNR (dB)</option>
+          <option value="rssi">RSSI (dBm)</option>
+          <option value="txRetry">TX Retries</option>
+          <option value="rxFail">RX Fail Count</option>
+        </select>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">סינון Node</label>
+        <select id="chartNode" onchange="renderCharts()" class="bg-slate-900 border border-slate-600 text-slate-200 text-sm font-mono rounded-lg px-3 py-2 outline-none w-32">
+          <option value="all">כל הרשת</option>
+        </select>
+      </div>
+      
+      <!-- Threshold Control -->
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[10px] font-mono text-rose-400 uppercase tracking-wider">ערך סף (Threshold)</label>
+        <input type="number" id="chartThreshold" value="9" onchange="renderCharts()" class="bg-slate-900 border border-rose-500/50 text-rose-400 text-sm font-bold font-mono rounded-lg px-3 py-2 outline-none w-24 focus:border-rose-500 transition-colors">
+      </div>
+
+      <button onclick="renderCharts()" class="bg-slate-700 hover:bg-slate-600 text-white text-sm font-bold py-2 px-5 rounded-lg border border-slate-500 transition-colors ms-auto">
+        🔄 רענן תצוגה
+      </button>
+    </div>
+
+    <!-- MISSION LOGIC (NEW) -->
+    <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-lg mt-4 mb-4">
+      <div class="flex items-center gap-2 mb-3">
+        <span class="text-emerald-400">🎯</span>
+        <h3 class="text-sm font-bold text-slate-200 tracking-wide uppercase">זמינות ערוץ משימתי (Mission Link Logic)</h3>
+      </div>
+      <div class="flex flex-wrap gap-5 items-end">
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">אתרי בסיס (Base Stations - IDs)</label>
+          <input type="text" id="missionBsIds" placeholder="לדוגמה: 0, 1" onchange="renderCharts()" class="bg-slate-900 border border-slate-600 text-slate-200 text-sm font-mono rounded-lg px-3 py-2 outline-none w-48 focus:border-emerald-500 transition-colors">
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">מערכות קצה (Systems - IDs)</label>
+          <input type="text" id="missionSysIds" placeholder="לדוגמה: 2, 3" onchange="renderCharts()" class="bg-slate-900 border border-slate-600 text-slate-200 text-sm font-mono rounded-lg px-3 py-2 outline-none w-48 focus:border-emerald-500 transition-colors">
+        </div>
+        <div class="ms-auto flex items-center gap-3 bg-slate-900 p-2.5 rounded-lg border border-slate-700">
+          <span class="text-[10px] font-mono text-slate-400 uppercase">סטטוס אחרון (בגרף):</span>
+          <div id="missionStatusBadge" class="px-3 py-1 rounded text-xs font-bold font-mono bg-slate-800 text-slate-500 border border-slate-600">לא הוגדר</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dual Canvas Architecture for Interactive Line Chart -->
+    <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-lg">
+      <div class="flex justify-between items-center mb-4">
+        <h3 id="chartTitle" class="text-sm font-bold text-slate-200 tracking-wide uppercase">מגמת הנתונים לאורך זמן</h3>
+        <div id="chartLegend" class="flex flex-wrap gap-3"></div>
+      </div>
+      <div class="bg-slate-900 rounded-lg border border-slate-700 shadow-inner relative select-none" id="mainChartContainer" style="height: 250px;">
+        <!-- Base Layer: Static Chart Rendering -->
+        <canvas id="mainChart" class="absolute inset-0 z-0 w-full h-full"></canvas>
+        <!-- Interactive Layer: High FPS Overlay for Tooltips & Crosshairs -->
+        <canvas id="mainChartOverlay" class="absolute inset-0 z-10 w-full h-full cursor-crosshair"></canvas>
+        <!-- Floating Tooltip -->
+        <div id="chartTooltip" class="absolute hidden bg-slate-800/95 backdrop-blur-sm border border-slate-500 rounded-lg p-3 text-xs font-mono shadow-2xl z-20 pointer-events-none whitespace-nowrap min-w-[120px]"></div>
+      </div>
+    </div>
+
+    <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-lg">
+      <div class="mb-4">
+        <h3 class="text-sm font-bold text-slate-200 tracking-wide uppercase">התפלגות ממוצעת לכל Node</h3>
+      </div>
+      <div class="bg-slate-900 p-2 rounded-lg border border-slate-700 shadow-inner" style="height: 200px;">
+        <canvas id="barChart" class="w-full h-full"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ═══════════════════════ EXPORT TAB ═══════════════════════ -->
+  <div id="tab-export" class="tab-content space-y-6">
+    
+    <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-lg flex flex-wrap gap-5 items-end">
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">מקור נתונים לייצוא</label>
+        <select id="exportSource" class="bg-slate-900 border border-slate-600 text-slate-200 text-sm rounded-lg px-3 py-2 outline-none w-48">
+          <option value="live">איסוף חי (Live)</option>
+          <option value="hist">היסטוריה (ZIP)</option>
+          <option value="both">שניהם מאוחדים</option>
+        </select>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">מ-תאריך</label>
+        <input type="datetime-local" id="exportFrom" class="bg-slate-900 border border-slate-600 text-slate-200 text-sm rounded-lg px-3 py-2 outline-none">
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">עד-תאריך</label>
+        <input type="datetime-local" id="exportTo" class="bg-slate-900 border border-slate-600 text-slate-200 text-sm rounded-lg px-3 py-2 outline-none">
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">סינון Node</label>
+        <select id="exportNodeFilter" onchange="updateExportPreview()" class="bg-slate-900 border border-slate-600 text-slate-200 text-sm font-mono rounded-lg px-3 py-2 outline-none w-32">
+          <option value="all">כל הרשת</option>
+        </select>
+      </div>
+      
+      <button onclick="exportExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold py-2 px-6 rounded-lg shadow-lg shadow-emerald-900/50 transition-all ms-auto">
+        📥 הורד קובץ Excel
+      </button>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex items-center justify-between">
+        <span class="text-sm font-semibold text-slate-400">סה"כ שורות לייצוא</span>
+        <span id="expRows" class="text-2xl font-mono font-bold text-sky-400">0</span>
+      </div>
+      <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex items-center justify-between">
+        <span class="text-sm font-semibold text-slate-400">Nodes שונים במאגר</span>
+        <span id="expNodes" class="text-2xl font-mono font-bold text-sky-400">0</span>
+      </div>
+      <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex items-center justify-between">
+        <span class="text-sm font-semibold text-slate-400">טווח זמן להפקה</span>
+        <span id="expDuration" class="text-xl font-mono font-bold text-amber-400">—</span>
+      </div>
+    </div>
+
+    <div class="bg-slate-800 rounded-xl border border-slate-700 shadow-lg overflow-hidden flex flex-col">
+      <div class="bg-slate-900/50 px-4 py-3 border-b border-slate-700">
+        <h3 class="text-sm font-bold text-slate-300">תצוגה מקדימה (דוגמה של הנתונים)</h3>
+      </div>
+      <div id="previewTable" class="overflow-auto max-h-[400px]">
+        <div class="p-12 text-center text-slate-500 font-mono text-sm">אין נתונים לתצוגה במאגר הנוכחי</div>
+      </div>
+    </div>
+
+    <div id="exportLog" class="bg-slate-900 border border-slate-700 rounded-lg p-3 h-20 overflow-y-auto font-mono text-[10px] leading-relaxed shadow-inner text-slate-400">
+      <div>[EXPORT] מודול ייצוא מוכן...</div>
+    </div>
+
+  </div>
+
+</main>
+
+<script>
+// ════════════════════════════════════════════════════════════
+//  STATE & CONSTANTS
+// ════════════════════════════════════════════════════════════
+const state = {
+  liveData: [],
+  histData: [],
+  filteredHist: [],
+  pollTimer: null,
+  pbTimer: null,
+  pbIndex: 0,
+  pbPlaying: false,
+  chartHidden: {},
+  nodeFilter: 'all',
+  knownNodeIds: new Set(),
+  // Overlay Data Array (Maintained by Render logic)
+  chartPoints: [] 
+};
+
+// Modern Tailwind hex colors for charts & UI
+const NODE_COLORS = [
+  '#38bdf8', /* sky-400 */
+  '#10b981', /* emerald-500 */
+  '#f59e0b', /* amber-500 */
+  '#f43f5e', /* rose-500 */
+  '#a855f7', /* purple-500 */
+  '#ec4899', /* pink-500 */
+  '#06b6d4', /* cyan-500 */
+  '#f97316', /* orange-500 */
+  '#84cc16', /* lime-500 */
+  '#6366f1'  /* indigo-500 */
+];
+
+// ════════════════════════════════════════════════════════════
+//  TABS UI
+// ════════════════════════════════════════════════════════════
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(t => {
+    if (t.dataset.target === 'tab-' + name) {
+      t.classList.add('active', 'text-sky-400', 'border-sky-400');
+      t.classList.remove('text-slate-400', 'border-transparent');
+    } else {
+      t.classList.remove('active', 'text-sky-400', 'border-sky-400');
+      t.classList.add('text-slate-400', 'border-transparent');
+    }
+  });
+  document.querySelectorAll('.tab-content').forEach(p => p.classList.remove('active'));
+  
+  const targetTab = document.getElementById('tab-' + name);
+  if (targetTab) {
+    targetTab.classList.add('active');
+  }
+  
+  if (name === 'chart') setTimeout(renderCharts, 100);
+  if (name === 'export') updateExportPreview();
+}
+
+// ════════════════════════════════════════════════════════════
+//  LIVE POLLING LOGIC
+// ════════════════════════════════════════════════════════════
+function startLive() {
+  const ip   = document.getElementById('nodeIp').value.trim();
+  const pass = document.getElementById('nodePass').value.trim();
+  if (!ip) { addLog('liveLog','err','IP Address is required'); return; }
+
+  document.getElementById('btnStart').disabled = true;
+  document.getElementById('btnStop').disabled  = false;
+  
+  const liveStats = document.getElementById('liveStats');
+  if (liveStats) liveStats.style.display = 'grid';
+  
+  setStatus('live', `Live · ${ip}`);
+  addLog('liveLog','info',`Starting poll to ${ip}...`);
+
+  const interval = parseInt(document.getElementById('pollInterval').value) * 1000;
+  pollNode(ip, pass);
+  state.pollTimer = setInterval(() => pollNode(ip, pass), interval);
+}
+
+function stopLive() {
+  clearInterval(state.pollTimer);
+  state.pollTimer = null;
+  document.getElementById('btnStart').disabled = false;
+  document.getElementById('btnStop').disabled  = true;
+  setStatus('idle','Idle');
+  addLog('liveLog','warn','Polling stopped.');
+}
+
+async function pollNode(ip, pass) {
+  const url = `http://${ip}/localrfstatus.json`;
+  const urlStatus = `http://${ip}/status.json`;
+  const authHeader = 'Basic ' + btoa(':' + pass);
+  const fetchOptions = {
+    method: 'GET',
+    cache: 'no-store',
+    headers: { 'Authorization': authHeader }
+  };
+
+  try {
+    let data;
+    try {
+      const r = await fetch(url, fetchOptions);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      data = await r.json();
+    } catch(e) {
+      const r2 = await fetch(urlStatus, fetchOptions);
+      if (!r2.ok) throw new Error(`HTTP ${r2.status}`);
+      data = await r2.json();
+    }
+
+    const snapshot = parseStatusJSON(data, ip);
+    const maxLen = parseInt(document.getElementById('historyLen').value);
+
+    state.liveData.push(snapshot);
+    if (state.liveData.length > maxLen) state.liveData.shift();
+
+    renderLiveCards(snapshot);
+    updateLiveStats();
+    
+    const lastUpdateEl = document.getElementById('lastUpdate');
+    if (lastUpdateEl) lastUpdateEl.textContent = formatTime(snapshot.ts);
+    
+    const recCountEl = document.getElementById('recordCount');
+    if (recCountEl) recCountEl.textContent = state.liveData.length;
+    
+    setStatus('live', `Live · ${ip}`);
+
+    // --- AUTO REFRESH CHARTS IN LIVE MODE ---
+    const chartSource = document.getElementById('chartSource');
+    if (chartSource && chartSource.value === 'live') {
+        const tabChart = document.getElementById('tab-chart');
+        if (tabChart && tabChart.classList.contains('active')) {
+            renderCharts();
+        }
+    }
+
+  } catch(err) {
+    setStatus('err', 'Conn Error');
+    if (err.message.includes('Failed to fetch') || err.message.includes('NetworkError')) {
+      addLog('liveLog', 'err', `Error: Fetch failed. You MUST disable browser security (CORS) or use an extension.`);
+    } else {
+      addLog('liveLog', 'err', `Error: ${err.message}`);
+    }
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+//  PARSE JSON (Unified Data Fusion Engine)
+// ════════════════════════════════════════════════════════════
+const DTC_SENTINEL = -3.0;
+
+function isActive(v) {
+  return v != null && v > (DTC_SENTINEL + 0.5);
+}
+
+function parseStatusJSON(data, sourceIp, tsOverride) {
+  const ts = tsOverride || new Date();
+  let coreData = data.Status || data;
+  const meshKeys = Object.keys(coreData).filter(k => k.startsWith('Mesh'));
+  const meshObj  = meshKeys.length ? coreData[meshKeys[0]] : coreData;
+  const nodesMap = new Map();
+
+  const remote = meshObj.RemoteStatus || [];
+  if (Array.isArray(remote)) {
+    remote.forEach((r, idx) => {
+      if (!r) return;
+      const active = r.timeout === true;
+      const us = r.UnitStatus || {};
+      const ds = r.DemodStatus || {};
+      const nodeId = us.nodeId !== undefined ? us.nodeId : idx;
+      
+      if (active || us.unitName) {
+        nodesMap.set(nodeId, {
+          nodeId: nodeId,
+          name: us.unitName || `Node ${nodeId}`,
+          online: active,
+          txRetry: safeNum(ds.txRetryCnt),
+          rxFail: safeNum(ds.rxFailCnt),
+          txAtten: safeNum(ds.TxAtten),
+          mode64: ds.qam64Enable ?? false,
+          mimoFull: ds.MimoFullMode ?? false,
+          snr: active ? safeNum(ds.snr?.[0]) : null,
+          msnr: active ? safeNum(ds.msnr?.[0]) : null,
+          rssiA: active ? safeNum(ds.sigLevA?.[0]) : null,
+          rssiB: active ? safeNum(ds.sigLevB?.[0]) : null,
+        });
+      }
+    });
+  }
+
+  const localDemod = meshObj.LocalDemodStatus || meshObj.DemodStatus || coreData.DemodStatus;
+  if (localDemod) {
+    const snrArr  = localDemod.snr  || localDemod.SNR  || [];
+    const msnrArr = localDemod.msnr || localDemod.MSNR || [];
+    const sigA    = localDemod.sigLevA || [];
+    const sigB    = localDemod.sigLevB || [];
+    
+    snrArr.forEach((snrVal, nodeId) => {
+      const online = isActive(snrVal);
+      if (!online && snrVal === DTC_SENTINEL && !nodesMap.has(nodeId)) return;
+      
+      let node = nodesMap.get(nodeId) || {
+        nodeId: nodeId,
+        name: `Node ${nodeId}`,
+        online: false,
+        txRetry: null, rxFail: null, txAtten: null, mode64: false, mimoFull: false,
+        snr: null, msnr: null, rssiA: null, rssiB: null
+      };
+      
+      node.online = node.online || online; 
+      node.snr = online ? snrVal : node.snr;
+      node.msnr = isActive(msnrArr[nodeId]) ? msnrArr[nodeId] : node.msnr;
+      node.rssiA = sigA[nodeId] > -120 ? sigA[nodeId] : node.rssiA;
+      node.rssiB = sigB[nodeId] > -120 ? sigB[nodeId] : node.rssiB;
+      
+      nodesMap.set(nodeId, node);
+    });
+  }
+
+  if (Array.isArray(data.snr) && data.snr.length > 0) {
+     data.snr.forEach((snrVal, nodeId) => {
+         const online = isActive(snrVal);
+         if (!online && snrVal === DTC_SENTINEL && !nodesMap.has(nodeId)) return;
+         let node = nodesMap.get(nodeId) || {
+            nodeId: nodeId, name: `Node ${nodeId}`, online: false
+         };
+         node.online = node.online || online;
+         node.snr = online ? snrVal : null;
+         nodesMap.set(nodeId, node);
+     });
+  }
+
+  const nodes = Array.from(nodesMap.values());
+  const maxId = Math.max(-1, ...nodes.map(n => n.nodeId));
+  if (maxId >= 0) registerAllSlots(maxId + 1);
+
+  return { ts, nodes, sourceIp };
+}
+
+function safeNum(v) {
+  if (v === undefined || v === null) return null;
+  if (Array.isArray(v)) v = v[0];
+  const n = parseFloat(v);
+  return isNaN(n) ? null : n;
+}
+
+// ════════════════════════════════════════════════════════════
+//  RENDER NODE CARDS
+// ════════════════════════════════════════════════════════════
+function renderLiveCards(snapshot) {
+  const filtered = filterSnapshot(snapshot, state.nodeFilter);
+  renderNodeCards(filtered, 'nodesGrid');
+}
+
+function filterSnapshot(snapshot, nodeFilter) {
+  if (!snapshot) return snapshot;
+  if (nodeFilter === 'all') return snapshot;
+  return {
+    ...snapshot,
+    nodes: snapshot.nodes.filter(n => String(n.nodeId) === nodeFilter),
+  };
+}
+
+function onLiveNodeFilter(val) {
+  state.nodeFilter = val;
+  if (state.liveData.length) {
+    renderLiveCards(state.liveData[state.liveData.length - 1]);
+  }
+}
+
+function onHistNodeFilter(val) {
+  state.nodeFilter = val;
+  updatePlaybackFrame(state.pbIndex);
+}
+
+function registerNodeId(nodeId) {
+  const key = String(nodeId);
+  if (state.knownNodeIds.has(key)) return;
+  state.knownNodeIds.add(key);
+  addNodeToDropdowns(key, nodeId);
+}
+
+function addNodeToDropdowns(key, nodeId) {
+  ['liveNodeFilter','histNodeFilter','chartNode','exportNodeFilter'].forEach(selId => {
+    const sel = document.getElementById(selId);
+    if (!sel) return;
+    if ([...sel.options].some(o => o.value === key)) return;
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = `Node ${nodeId}`;
+    const insertBefore = [...sel.options].find(o => o.value !== 'all' && parseInt(o.value) > nodeId);
+    insertBefore ? sel.insertBefore(opt, insertBefore) : sel.appendChild(opt);
+  });
+}
+
+function populateNodeDropdowns() {
+  const size = parseInt(document.getElementById('waveformSize').value);
+  if (size === 0) return; 
+  for (let i = 0; i < size; i++) registerNodeId(i);
+}
+
+function registerAllSlots(snrArrayLength) {
+  const manualSize = parseInt(document.getElementById('waveformSize').value);
+  const count = manualSize > 0 ? manualSize : snrArrayLength;
+  for (let i = 0; i < count; i++) registerNodeId(i);
+}
+
+function renderNodeCards(snapshot, gridId) {
+  const grid = document.getElementById(gridId);
+  if (!grid) return; 
+  
+  if (!snapshot || !snapshot.nodes.length) {
+    grid.innerHTML = `<div class="col-span-full py-12 text-center text-slate-500 bg-slate-800/30 rounded-xl border border-slate-700/50 border-dashed"><div class="text-4xl mb-2">📡</div><div class="text-sm">אין נתונים להצגה (רשת ריקה)</div></div>`;
+    return;
+  }
+
+  grid.innerHTML = snapshot.nodes.map((n,i) => {
+    const color = NODE_COLORS[i % NODE_COLORS.length];
+    const snrClass = n.snr == null ? 'text-slate-500' : n.snr >= 17 ? 'text-emerald-400' : n.snr >= 8 ? 'text-amber-400' : 'text-rose-500';
+    const msnrClass = n.msnr == null ? 'text-slate-500' : n.msnr >= 17 ? 'text-emerald-400' : n.msnr >= 8 ? 'text-amber-400' : 'text-rose-500';
+    const rssiAClass = n.rssiA == null ? 'text-slate-500' : n.rssiA > -75 ? 'text-emerald-400' : n.rssiA > -90 ? 'text-amber-400' : 'text-rose-500';
+    const rssiBClass = n.rssiB == null ? 'text-slate-500' : n.rssiB > -75 ? 'text-emerald-400' : n.rssiB > -90 ? 'text-amber-400' : 'text-rose-500';
+    const snrPct   = n.snr != null ? Math.min(100, Math.max(0, (n.snr + 5) / 30 * 100)) : 0;
+    const barBgClass = n.snr > 15 ? 'bg-emerald-500' : n.snr > 8 ? 'bg-amber-500' : 'bg-rose-500';
+    const cardBorder = n.online ? 'border-t-emerald-500' : 'border-t-rose-500';
+    const badgeHtml = n.online 
+      ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 tracking-wide">ONLINE</span>`
+      : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-500 border border-rose-500/20 tracking-wide">OFFLINE</span>`;
+
+    return `
+    <div class="bg-slate-800 rounded-xl p-4 shadow-lg border border-slate-700 border-t-2 ${cardBorder} relative overflow-hidden transition-all hover:bg-slate-800/80">
+      <div class="flex justify-between items-center mb-4">
+        <div class="font-mono text-sm font-bold tracking-wider" style="color:${color}">${n.name}</div>
+        ${badgeHtml}
+      </div>
+      <div class="grid grid-cols-2 gap-y-4 gap-x-2">
+        <div class="flex flex-col gap-1">
+          <div class="text-[9px] text-slate-400 uppercase tracking-widest font-mono">SNR</div>
+          <div class="text-xl font-mono ${snrClass} leading-none">${fmt(n.snr)}<span class="text-xs text-slate-500 ml-1">dB</span></div>
+          <div class="h-1 w-full bg-slate-900 rounded-full mt-1 overflow-hidden">
+            <div class="h-full ${barBgClass} transition-all duration-500" style="width:${snrPct}%"></div>
+          </div>
+        </div>
+        <div class="flex flex-col gap-1 pl-2 border-l border-slate-700/50">
+          <div class="text-[9px] text-slate-400 uppercase tracking-widest font-mono">MIMO SNR</div>
+          <div class="text-xl font-mono ${msnrClass} leading-none">${fmt(n.msnr)}<span class="text-xs text-slate-500 ml-1">dB</span></div>
+        </div>
+        <div class="flex flex-col gap-1">
+          <div class="text-[9px] text-slate-400 uppercase tracking-widest font-mono">RSSI-A</div>
+          <div class="text-lg font-mono ${rssiAClass} leading-none">${fmt(n.rssiA)}<span class="text-[10px] text-slate-500 ml-1">dBm</span></div>
+        </div>
+        <div class="flex flex-col gap-1 pl-2 border-l border-slate-700/50">
+          <div class="text-[9px] text-slate-400 uppercase tracking-widest font-mono">RSSI-B</div>
+          <div class="text-lg font-mono ${rssiBClass} leading-none">${fmt(n.rssiB)}<span class="text-[10px] text-slate-500 ml-1">dBm</span></div>
+        </div>
+        <div class="flex flex-col gap-1">
+          <div class="text-[9px] text-slate-400 uppercase tracking-widest font-mono">TX Retry</div>
+          <div class="text-sm font-mono ${n.txRetry > 50 ? 'text-amber-400' : 'text-slate-300'} leading-none">${fmt(n.txRetry,'')}</div>
+        </div>
+        <div class="flex flex-col gap-1 pl-2 border-l border-slate-700/50">
+          <div class="text-[9px] text-slate-400 uppercase tracking-widest font-mono">RX Fail</div>
+          <div class="text-sm font-mono ${n.rxFail > 20 ? 'text-rose-400' : 'text-slate-300'} leading-none">${fmt(n.rxFail,'')}</div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function fmt(v, unit='') {
+  if (v === null || v === undefined) return '<span class="text-slate-600">—</span>';
+  return typeof v === 'number' ? v.toFixed(1) + unit : v;
+}
+
+// ════════════════════════════════════════════════════════════
+//  LIVE STATS
+// ════════════════════════════════════════════════════════════
+function updateLiveStats() {
+  if (!state.liveData.length) return;
+  const last  = state.liveData[state.liveData.length - 1];
+  const alive = last.nodes.filter(n => n.online).length;
+  
+  const statNodesEl = document.getElementById('statNodes');
+  if (statNodesEl) statNodesEl.textContent = alive;
+  
+  const statSamplesEl = document.getElementById('statSamples');
+  if (statSamplesEl) statSamplesEl.textContent = state.liveData.length;
+
+  const allSnr = state.liveData.flatMap(s => s.nodes.map(n => n.snr)).filter(v => v != null);
+  if (allSnr.length) {
+    const minSnrEl = document.getElementById('statMinSNR');
+    if (minSnrEl) minSnrEl.textContent = Math.min(...allSnr).toFixed(1);
+    
+    const avgSnrEl = document.getElementById('statAvgSNR');
+    if (avgSnrEl) avgSnrEl.textContent = (allSnr.reduce((a,b)=>a+b,0)/allSnr.length).toFixed(1);
+  }
+
+  last.nodes.forEach(n => registerNodeId(n.nodeId));
+}
+
+// ════════════════════════════════════════════════════════════
+//  ZIP / JSON LOADING
+// ════════════════════════════════════════════════════════════
+async function loadZipFiles(files) {
+  state.histData = [];
+  addLog('histLog','info',`Loading ${files.length} file(s)...`);
+
+  for (const file of files) {
+    if (file.name.endsWith('.json')) {
+      const text = await file.text();
+      parseAndAddJSON(text, new Date(file.lastModified));
+    } else if (file.name.endsWith('.zip')) {
+      await loadZip(file);
+    }
+  }
+
+  finishHistLoad();
+}
+
+async function loadZip(file) {
+  try {
+    const zip = await JSZip.loadAsync(file);
+    const jsonFiles = Object.keys(zip.files).filter(n => n.endsWith('.json') && !zip.files[n].dir);
+    addLog('histLog','info',`ZIP: Found ${jsonFiles.length} JSON files`);
+
+    for (const name of jsonFiles) {
+      const text = await zip.files[name].async('text');
+      const tsMatch = name.match(/(\d{8}T\d{6})/);
+      const ts = tsMatch ? parseDTCTimestamp(tsMatch[1]) : new Date();
+      parseAndAddJSON(text, ts);
+    }
+  } catch(e) {
+    addLog('histLog','err',`ZIP Error: ${e.message}`);
+  }
+}
+
+function parseDTCTimestamp(s) {
+  const y=s.slice(0,4), mo=s.slice(4,6), d=s.slice(6,8);
+  const h=s.slice(9,11), mi=s.slice(11,13), sec=s.slice(13,15);
+  return new Date(`${y}-${mo}-${d}T${h}:${mi}:${sec}Z`);
+}
+
+function parseAndAddJSON(text, defaultTs) {
+  try {
+    const data = JSON.parse(text);
+    if (Array.isArray(data)) {
+      data.forEach(d => {
+        const ts = d.timestamp ? new Date(d.timestamp) : defaultTs;
+        const snap = parseStatusJSON(d, '');
+        snap.ts = ts;
+        state.histData.push(snap);
+      });
+    } else {
+      const snap = parseStatusJSON(data, '');
+      snap.ts = defaultTs;
+      state.histData.push(snap);
+    }
+  } catch(e) {
+    addLog('histLog','warn',`Parse Error: ${e.message}`);
+  }
+}
+
+function finishHistLoad() {
+  state.histData.sort((a,b) => a.ts - b.ts);
+  state.filteredHist = [...state.histData];
+
+  const n = state.histData.length;
+  const histTotalEl = document.getElementById('histTotal');
+  if (histTotalEl) histTotalEl.textContent = n;
+
+  if (n > 0) {
+    const t0 = formatDateTime(state.histData[0].ts);
+    const t1 = formatDateTime(state.histData[n-1].ts);
+    
+    const histRangeEl = document.getElementById('histRange');
+    if (histRangeEl) histRangeEl.textContent = `${t0} → ${t1}`;
+
+    state.histData.forEach(snap => snap.nodes.forEach(n => registerNodeId(n.nodeId)));
+    
+    const filterFromEl = document.getElementById('filterFrom');
+    if (filterFromEl) filterFromEl.value = toLocalInput(state.histData[0].ts);
+    
+    const filterToEl = document.getElementById('filterTo');
+    if (filterToEl) filterToEl.value = toLocalInput(state.histData[n-1].ts);
+
+    const playbackBar = document.getElementById('playbackBar');
+    if (playbackBar) playbackBar.style.display = 'block';
+    
+    const rangeFilter = document.getElementById('rangeFilter');
+    if (rangeFilter) rangeFilter.style.display = 'flex';
+
+    const slider = document.getElementById('pbSlider');
+    if (slider) {
+      slider.max = n - 1;
+      slider.value = 0;
+    }
+    
+    state.pbIndex = 0;
+    updatePlaybackFrame(0);
+    setStatus('hist', `Hist · ${n} Samples`);
+    addLog('histLog','ok',`Loaded ${n} snapshots successfully.`);
+  }
+
+  updateExportPreview();
+}
+
+// ════════════════════════════════════════════════════════════
+//  PLAYBACK
+// ════════════════════════════════════════════════════════════
+function togglePlay() {
+  state.pbPlaying = !state.pbPlaying;
+  const btnPlay = document.getElementById('btnPlay');
+  if (btnPlay) {
+    btnPlay.innerHTML = state.pbPlaying ? '⏸ עצור ניגון' : '▶ נגן';
+    btnPlay.className = state.pbPlaying 
+      ? 'bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold py-2 px-6 rounded-lg shadow-lg w-32 transition-colors'
+      : 'bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold py-2 px-6 rounded-lg shadow-lg w-32 transition-colors';
+  }
+  if (state.pbPlaying) runPlayback();
+  else clearInterval(state.pbTimer);
+}
+
+function runPlayback() {
+  const speed = parseInt(document.getElementById('pbSpeed').value);
+  clearInterval(state.pbTimer);
+  state.pbTimer = setInterval(() => {
+    if (state.pbIndex >= state.filteredHist.length - 1) {
+      clearInterval(state.pbTimer);
+      state.pbPlaying = false;
+      const btnPlay = document.getElementById('btnPlay');
+      if (btnPlay) {
+        btnPlay.innerHTML = '▶ נגן';
+        btnPlay.className = 'bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold py-2 px-6 rounded-lg shadow-lg w-32 transition-colors';
+      }
+      return;
+    }
+    state.pbIndex++;
+    updatePlaybackFrame(state.pbIndex);
+  }, speed);
+}
+
+function seekPlayback(val) {
+  state.pbIndex = parseInt(val);
+  updatePlaybackFrame(state.pbIndex);
+}
+
+function resetPlayback() {
+  clearInterval(state.pbTimer);
+  state.pbPlaying = false;
+  const btnPlay = document.getElementById('btnPlay');
+  if (btnPlay) {
+    btnPlay.innerHTML = '▶ נגן';
+    btnPlay.className = 'bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold py-2 px-6 rounded-lg shadow-lg w-32 transition-colors';
+  }
+  state.pbIndex = 0;
+  const pbSlider = document.getElementById('pbSlider');
+  if (pbSlider) pbSlider.value = 0;
+  updatePlaybackFrame(0);
+}
+
+function updatePlaySpeed() {
+  if (state.pbPlaying) { clearInterval(state.pbTimer); runPlayback(); }
+}
+
+function updatePlaybackFrame(idx) {
+  const data = state.filteredHist;
+  if (!data.length) return;
+  const snap = data[Math.min(idx, data.length-1)];
+  
+  const pbCurrentTime = document.getElementById('pbCurrentTime');
+  if (pbCurrentTime) pbCurrentTime.textContent = formatDateTime(snap.ts);
+  
+  const pbProgress = document.getElementById('pbProgress');
+  if (pbProgress) pbProgress.textContent = `${idx+1} / ${data.length}`;
+  
+  const pbSlider = document.getElementById('pbSlider');
+  if (pbSlider) pbSlider.value = idx;
+  
+  const filtered = filterSnapshot(snap, state.nodeFilter);
+  renderNodeCards(filtered, 'histNodesGrid');
+}
+
+// ════════════════════════════════════════════════════════════
+//  FILTER
+// ════════════════════════════════════════════════════════════
+function applyFilter() {
+  const from = new Date(document.getElementById('filterFrom').value);
+  const to   = new Date(document.getElementById('filterTo').value);
+  state.filteredHist = state.histData.filter(s => s.ts >= from && s.ts <= to);
+  const n = state.filteredHist.length;
+  
+  const filterCountEl = document.getElementById('filterCount');
+  if (filterCountEl) filterCountEl.textContent = `${n} רשומות`;
+  
+  const pbSlider = document.getElementById('pbSlider');
+  if (pbSlider) pbSlider.max = Math.max(0, n-1);
+  
+  state.pbIndex = 0;
+  updatePlaybackFrame(0);
+  addLog('histLog','info',`Filter applied: ${n} records`);
+}
+
+function clearFilter() {
+  state.filteredHist = [...state.histData];
+  
+  const filterCountEl = document.getElementById('filterCount');
+  if (filterCountEl) filterCountEl.textContent = '';
+  
+  const pbSlider = document.getElementById('pbSlider');
+  if (pbSlider) pbSlider.max = state.filteredHist.length - 1;
+  
+  state.pbIndex = 0;
+  updatePlaybackFrame(0);
+}
+
+// ════════════════════════════════════════════════════════════
+//  CHARTS (Dual Canvas Architecture with Tooltips)
+// ════════════════════════════════════════════════════════════
+function onMetricChange() {
+  const metric = document.getElementById('chartMetric').value;
+  const threshInput = document.getElementById('chartThreshold');
+  if (!threshInput) return;
+  
+  if (metric === 'snr') threshInput.value = '9';
+  else if (metric === 'rssi') threshInput.value = '-85';
+  else if (metric === 'txRetry') threshInput.value = '50';
+  else if (metric === 'rxFail') threshInput.value = '20';
+  
+  renderCharts();
+}
+
+function renderCharts() {
+  const sourceEl = document.getElementById('chartSource');
+  const metricEl = document.getElementById('chartMetric');
+  const nodeFilterEl = document.getElementById('chartNode');
+  
+  if (!sourceEl || !metricEl || !nodeFilterEl) return;
+  
+  const source = sourceEl.value;
+  const metric = metricEl.value;
+  const nodeFilter = nodeFilterEl.value;
+  const data = source === 'live' ? state.liveData : state.filteredHist;
+
+  if (!data.length) { clearCanvas('mainChart'); clearCanvas('barChart'); return; }
+
+  const nodeIds = [...new Set(data.flatMap(s => s.nodes.map(n => String(n.nodeId))))];
+  const filtered = nodeFilter === 'all' ? nodeIds : [nodeFilter];
+
+  const series = {};
+  filtered.forEach(id => { series[id] = []; });
+  data.forEach(snap => {
+    snap.nodes.forEach(n => {
+      const id = String(n.nodeId);
+      if (!filtered.includes(id)) return;
+      series[id].push({ ts: snap.ts, value: getMetric(n, metric) });
+    });
+  });
+
+  drawLineChart(series, metric, filtered, data);
+  drawBarChart(series, filtered);
+
+  const leg = document.getElementById('chartLegend');
+  if (leg) {
+    leg.innerHTML = filtered.map((id,i) => {
+      const color = NODE_COLORS[i % NODE_COLORS.length];
+      const name = data[data.length-1]?.nodes.find(n=>String(n.nodeId)===id)?.name || id;
+      return `<div class="flex items-center gap-1.5 text-xs font-mono cursor-pointer transition-opacity ${state.chartHidden[id]?'opacity-30':''}" onclick="toggleSeries('${id}')" data-id="${id}">
+        <div class="w-3 h-3 rounded-full shadow-sm" style="background:${color}"></div>
+        <span class="text-slate-300">${name}</span>
+      </div>`;
+    }).join('');
+  }
+
+  const chartTitleEl = document.getElementById('chartTitle');
+  if (chartTitleEl) {
+    chartTitleEl.textContent = {
+      snr:'SNR לאורך זמן', rssi:'RSSI לאורך זמן',
+      txRetry:'TX Retries לאורך זמן', rxFail:'RX Fail Count לאורך זמן'
+    }[metric];
+  }
+}
+
+function getMetric(node, metric) {
+  return { snr: node.snr, rssi: node.rssiA, txRetry: node.txRetry, rxFail: node.rxFail }[metric];
+}
+
+function toggleSeries(id) {
+  state.chartHidden[id] = !state.chartHidden[id];
+  renderCharts();
+}
+
+function clearCanvas(id) {
+  const c = document.getElementById(id);
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0,0,c.width,c.height);
+}
+
+function drawLineChart(series, metric, nodeIds, fullData) {
+  const canvas = document.getElementById('mainChart');
+  const overlay = document.getElementById('mainChartOverlay');
+  if (!canvas || !overlay) return;
+
+  const W = canvas.parentElement.clientWidth;
+  const H = 250;
+  
+  canvas.width = W; canvas.height = H;
+  overlay.width = W; overlay.height = H; 
+
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+
+  const pad = { t:20, r:20, b:40, l:55 };
+  const cw = W - pad.l - pad.r;
+  const ch = H - pad.t - pad.b;
+
+  let allVals = [];
+  nodeIds.forEach(id => series[id].forEach(p => { if (p.value != null) allVals.push(p.value); }));
+  if (!allVals.length) return;
+
+  const threshInput = document.getElementById('chartThreshold');
+  const threshStr = threshInput ? threshInput.value : '';
+  const threshold = threshStr !== '' ? parseFloat(threshStr) : null;
+  const isViolation = (val) => (metric === 'snr' || metric === 'rssi') ? (val < threshold) : (val > threshold);
+
+  // --- MISSION LOGIC EVALUATION ---
+  const bsStr = document.getElementById('missionBsIds')?.value || '';
+  const sysStr = document.getElementById('missionSysIds')?.value || '';
+  const bsIds = bsStr.split(',').map(s=>s.trim()).filter(Boolean);
+  const sysIds = sysStr.split(',').map(s=>s.trim()).filter(Boolean);
+  const missionActive = bsIds.length > 0 && sysIds.length > 0;
+
+  let minV = Math.min(...allVals) - 2;
+  let maxV = Math.max(...allVals) + 2;
+  if (metric === 'rssi') { minV = Math.min(minV,-100); maxV = Math.max(maxV,-50); }
+  
+  if (threshold !== null) {
+      if (threshold < minV) minV = threshold - 2;
+      if (threshold > maxV) maxV = threshold + 2;
+  }
+
+  const allTimes = Array.from(new Set(nodeIds.flatMap(id => series[id].map(p => p.ts.getTime())))).sort((a,b)=>a-b);
+  const minT = allTimes[0];
+  const maxT = allTimes[allTimes.length - 1];
+
+  const xScale = t => pad.l + (maxT === minT ? cw/2 : (t - minT) / (maxT - minT) * cw);
+  const yScale = v => pad.t + ch - (v - minV) / (maxV - minV) * ch;
+
+  let latestMissionOk = null;
+
+  // PASS 0: Draw Mission Background Shading
+  if (missionActive && threshold !== null) {
+    for (let k = 0; k < allTimes.length; k++) {
+      const T = allTimes[k];
+      const nextT = k < allTimes.length - 1 ? allTimes[k+1] : T + (T - allTimes[k-1] || 1000); 
+
+      let hasValidBs = false;
+      let hasValidSys = false;
+
+      bsIds.forEach(id => {
+        if (series[id]) {
+          const pt = series[id].find(p => p.ts.getTime() === T);
+          if (pt && !isViolation(pt.value)) hasValidBs = true;
+        }
+      });
+
+      sysIds.forEach(id => {
+        if (series[id]) {
+          const pt = series[id].find(p => p.ts.getTime() === T);
+          if (pt && !isViolation(pt.value)) hasValidSys = true;
+        }
+      });
+
+      const missionOk = hasValidBs && hasValidSys;
+      latestMissionOk = missionOk;
+
+      const x1 = xScale(T);
+      const x2 = xScale(nextT);
+      
+      ctx.fillStyle = missionOk ? 'rgba(16, 185, 129, 0.05)' : 'rgba(244, 63, 94, 0.15)'; 
+      ctx.fillRect(x1, pad.t, x2 - x1, ch);
+    }
+  }
+
+  // Update Mission Status Badge
+  const badge = document.getElementById('missionStatusBadge');
+  if (badge) {
+    if (!missionActive || threshold === null) {
+      badge.className = 'px-3 py-1 rounded text-xs font-bold font-mono bg-slate-800 text-slate-500 border border-slate-600';
+      badge.textContent = 'לא הוגדר';
+    } else if (latestMissionOk) {
+      badge.className = 'px-3 py-1 rounded text-xs font-bold font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/50 shadow-[0_0_10px_rgba(16,185,129,0.3)]';
+      badge.textContent = 'תקין (LINK OK)';
+    } else {
+      badge.className = 'px-3 py-1 rounded text-xs font-bold font-mono bg-rose-500/20 text-rose-500 border border-rose-500/50 shadow-[0_0_10px_rgba(244,63,94,0.3)]';
+      badge.textContent = 'נתק (DROPPED)';
+    }
+  }
+
+  // PASS 1: Grid
+  ctx.strokeStyle = '#334155'; // slate-700
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 4]);
+  for (let i=0; i<=4; i++) {
+    const y = pad.t + ch/4*i;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l+cw, y); ctx.stroke();
+    const val = maxV - (maxV-minV)/4*i;
+    ctx.fillStyle = '#94a3b8'; // slate-400
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(val.toFixed(0), pad.l-10, y+4);
+  }
+  ctx.setLineDash([]);
+
+  // PASS 2: Threshold Line
+  if (threshold !== null && threshold >= minV && threshold <= maxV) {
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = '#f43f5e'; // rose-500
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(pad.l, yScale(threshold));
+    ctx.lineTo(pad.l+cw, yScale(threshold));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = '#f43f5e';
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`Threshold: ${threshold}`, pad.l+4, yScale(threshold)-4);
+  }
+
+  state.chartPoints = [];
+
+  // PASS 3: Draw ALL lines without interruption
+  nodeIds.forEach((id, i) => {
+    if (state.chartHidden[id]) return;
+    const pts = series[id].filter(p => p.value != null);
+    if (!pts.length) return;
+    const color = NODE_COLORS[i % NODE_COLORS.length];
+
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
+
+    pts.forEach((p,j) => {
+      const x = xScale(p.ts.getTime());
+      const y = yScale(p.value);
+      j === 0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+  });
+
+  // PASS 4: Register interaction points and draw violation markers
+  nodeIds.forEach((id, i) => {
+    if (state.chartHidden[id]) return;
+    const pts = series[id].filter(p => p.value != null);
+    const color = NODE_COLORS[i % NODE_COLORS.length];
+    const name = fullData[fullData.length-1]?.nodes.find(n=>String(n.nodeId)===id)?.name || id;
+
+    pts.forEach((p) => {
+      const x = xScale(p.ts.getTime());
+      const y = yScale(p.value);
+      const isViol = isViolation(p.value);
+      
+      state.chartPoints.push({ x, y, ts: p.ts, value: p.value, id, name, color, isViolation: isViol });
+
+      if (isViol && threshold !== null) {
+          ctx.beginPath();
+          ctx.arc(x, y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = '#f43f5e'; 
+          ctx.fill();
+          ctx.strokeStyle = '#0f172a'; 
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+      }
+    });
+  });
+
+  // X labels
+  ctx.fillStyle = '#94a3b8'; // slate-400
+  ctx.font = '10px monospace';
+  ctx.textAlign = 'center';
+  for (let i=0; i<=4; i++) {
+    const t = minT + (maxT-minT)/4*i;
+    const x = xScale(t);
+    ctx.fillText(formatTime(new Date(t)), x, H-10);
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+//  INTERACTIVE CHART EVENTS (Tooltips & Crosshair overlay)
+// ════════════════════════════════════════════════════════════
+function setupChartInteractivity() {
+  const overlay = document.getElementById('mainChartOverlay');
+  const tooltip = document.getElementById('chartTooltip');
+  if (!overlay || !tooltip) return;
+
+  overlay.addEventListener('mousemove', (e) => {
+    if (!state.chartPoints || !state.chartPoints.length) return;
+    
+    const rect = overlay.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    
+    // Snap-to-X Logic: find closest time-slice
+    let closestX = null;
+    let minDiff = Infinity;
+    state.chartPoints.forEach(p => {
+        const diff = Math.abs(p.x - mouseX);
+        if (diff < minDiff) { minDiff = diff; closestX = p.x; }
+    });
+
+    // If mouse is too far from any point, hide marker
+    if (minDiff > 20) { 
+        clearOverlay();
+        tooltip.classList.add('hidden');
+        return;
+    }
+
+    // Collect all Nodes reporting at this precise Time Slice (X axis slice)
+    const pointsAtX = state.chartPoints.filter(p => Math.abs(p.x - closestX) < 1);
+    if (!pointsAtX.length) return;
+
+    // Draw Crosshair on overlay
+    const ctx = overlay.getContext('2d');
+    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    
+    ctx.beginPath();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = '#64748b'; // slate-500
+    ctx.lineWidth = 1;
+    ctx.moveTo(closestX, 20); // Top padding
+    ctx.lineTo(closestX, overlay.height - 40); // Bottom padding
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // HTML Construction for Tooltip
+    let tooltipHtml = `<div class="text-slate-400 border-b border-slate-700 pb-1 mb-2 font-bold">${formatTime(pointsAtX[0].ts)}</div>`;
+    
+    // Sort descending for display and draw highlights
+    pointsAtX.sort((a,b) => b.value - a.value).forEach(p => {
+        // Draw hover highlight circles
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a'; // slate-900 
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = p.isViolation ? '#f43f5e' : p.color; // Emphasize violation
+        ctx.stroke();
+
+        const valStr = p.value.toFixed(1);
+        const warnIcon = p.isViolation ? `<span class="text-rose-500 ml-1">⚠️</span>` : '';
+        tooltipHtml += `<div class="flex justify-between items-center gap-6 py-0.5">
+            <span style="color:${p.color}" class="font-bold flex items-center gap-1">
+              <span class="w-2 h-2 rounded-full inline-block" style="background:${p.color}"></span>
+              ${p.name}
+            </span>
+            <span class="text-slate-200 font-bold">${valStr} ${warnIcon}</span>
+        </div>`;
+    });
+
+    // Mission Logic Evaluation for Tooltip
+    const bsStr = document.getElementById('missionBsIds')?.value || '';
+    const sysStr = document.getElementById('missionSysIds')?.value || '';
+    const bsIds = bsStr.split(',').map(s=>s.trim()).filter(Boolean);
+    const sysIds = sysStr.split(',').map(s=>s.trim()).filter(Boolean);
+    const missionActive = bsIds.length > 0 && sysIds.length > 0;
+
+    if (missionActive) {
+      let hasValidBs = false;
+      let hasValidSys = false;
+      
+      pointsAtX.forEach(p => {
+         if (!p.isViolation) {
+            if (bsIds.includes(p.id)) hasValidBs = true;
+            if (sysIds.includes(p.id)) hasValidSys = true;
+         }
+      });
+      
+      const missionOk = hasValidBs && hasValidSys;
+      tooltipHtml += `
+        <div class="mt-2 pt-2 border-t border-slate-700 flex justify-between items-center gap-4">
+          <span class="text-[10px] text-slate-400 uppercase tracking-widest">Mission Link</span>
+          <span class="font-bold text-xs px-1.5 py-0.5 rounded ${missionOk ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-500'}">
+            ${missionOk ? 'OK' : 'DROPPED'}
+          </span>
+        </div>
+      `;
+    }
+
+    tooltip.innerHTML = tooltipHtml;
+    tooltip.classList.remove('hidden');
+
+    // Dynamic Tooltip positioning (Prevent overflow)
+    let tooltipX = closestX + 15;
+    if (tooltipX + tooltip.offsetWidth > overlay.width) {
+        tooltipX = closestX - tooltip.offsetWidth - 15;
+    }
+    
+    // Pin tooltip height to mouse position approximately
+    let tooltipY = e.clientY - rect.top - (tooltip.offsetHeight / 2);
+    if (tooltipY < 10) tooltipY = 10;
+    if (tooltipY + tooltip.offsetHeight > overlay.height) tooltipY = overlay.height - tooltip.offsetHeight - 10;
+    
+    tooltip.style.left = tooltipX + 'px';
+    tooltip.style.top = tooltipY + 'px';
+  });
+
+  overlay.addEventListener('mouseleave', () => {
+     clearOverlay();
+     tooltip.classList.add('hidden');
+  });
+}
+
+function clearOverlay() {
+    const overlay = document.getElementById('mainChartOverlay');
+    if(overlay) {
+        const ctx = overlay.getContext('2d');
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+    }
+}
+
+
+function drawBarChart(series, nodeIds) {
+  const canvas = document.getElementById('barChart');
+  if (!canvas) return;
+  const W = canvas.parentElement.clientWidth;
+  const H = 200;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+
+  const pad = { t:20, r:20, b:40, l:55 };
+  const cw = W - pad.l - pad.r;
+  const ch = H - pad.t - pad.b;
+
+  const stats = nodeIds.map(id => {
+    const vals = series[id].map(p=>p.value).filter(v=>v!=null);
+    if (!vals.length) return null;
+    return {
+      id, name: id,
+      avg: vals.reduce((a,b)=>a+b,0)/vals.length,
+      min: Math.min(...vals),
+      max: Math.max(...vals),
+    };
+  }).filter(Boolean);
+
+  if (!stats.length) return;
+
+  const maxV = Math.max(...stats.map(s=>s.max)) + 2;
+  const bw = Math.min(50, cw / stats.length - 15);
+
+  // Grid
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 4]);
+  for (let i=0; i<=4; i++) {
+    const v = maxV/4*i;
+    const y = pad.t + ch - (v/maxV)*ch;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l+cw, y); ctx.stroke();
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(v.toFixed(0), pad.l-10, y+4);
+  }
+  ctx.setLineDash([]);
+
+  stats.forEach((s,i) => {
+    const color = NODE_COLORS[i % NODE_COLORS.length];
+    const x = pad.l + (cw / stats.length) * i + (cw/stats.length - bw)/2;
+
+    // Max bar (ghost)
+    const yMax = pad.t + ch - (s.max / maxV) * ch;
+    ctx.fillStyle = color + '22';
+    ctx.fillRect(x, yMax, bw, pad.t+ch-yMax);
+
+    // Avg bar
+    const yAvg = pad.t + ch - (s.avg / maxV) * ch;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, yAvg, bw, pad.t+ch-yAvg);
+
+    // Min line indicator
+    const yMin = pad.t + ch - (s.min / maxV) * ch;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(x, yMin-1, bw, 2);
+
+    // Label
+    ctx.fillStyle = '#e2e8f0'; // slate-200
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`N${s.id}`, x+bw/2, H-15);
+    ctx.fillStyle = '#0f172a'; // slate-900
+    if ((pad.t+ch-yAvg) > 15) {
+        ctx.fillText(s.avg.toFixed(1), x+bw/2, yAvg+12);
+    } else {
+        ctx.fillStyle = color;
+        ctx.fillText(s.avg.toFixed(1), x+bw/2, yAvg-4);
+    }
+  });
+}
+
+// ════════════════════════════════════════════════════════════
+//  EXPORT EXCEL HTML PREVIEW UPDATE
+// ════════════════════════════════════════════════════════════
+function getExportData() {
+  const sourceEl = document.getElementById('exportSource');
+  const fromEl = document.getElementById('exportFrom');
+  const toEl = document.getElementById('exportTo');
+  const nodeFilterEl = document.getElementById('exportNodeFilter');
+  
+  if (!sourceEl) return [];
+
+  const source = sourceEl.value;
+  const nodeFilter = nodeFilterEl ? nodeFilterEl.value : 'all';
+
+  let data = [];
+  if (source === 'live' || source === 'both') data = data.concat(state.liveData);
+  if (source === 'hist' || source === 'both') data = data.concat(state.filteredHist);
+
+  data.sort((a,b) => a.ts - b.ts);
+
+  if (fromEl && fromEl.value) { const f = new Date(fromEl.value); data = data.filter(s => s.ts >= f); }
+  if (toEl && toEl.value)   { const t = new Date(toEl.value);   data = data.filter(s => s.ts <= t); }
+
+  if (nodeFilter !== 'all') {
+    data = data.map(snap => filterSnapshot(snap, nodeFilter))
+               .filter(snap => snap.nodes.length > 0);
+  }
+
+  return data;
+}
+
+function updateExportPreview() {
+  const data = getExportData();
+  const rows = data.flatMap(s => s.nodes.map(n => ({ts:s.ts, ...n})));
+  const nodeIds = [...new Set(rows.map(r=>String(r.nodeId)))];
+
+  const expRowsEl = document.getElementById('expRows');
+  if (expRowsEl) expRowsEl.textContent = rows.length;
+  
+  const expNodesEl = document.getElementById('expNodes');
+  if (expNodesEl) expNodesEl.textContent = nodeIds.length;
+
+  const expDurEl = document.getElementById('expDuration');
+  if (expDurEl) {
+    if (data.length >= 2) {
+      const ms = data[data.length-1].ts - data[0].ts;
+      expDurEl.textContent = fmtDuration(ms);
+    } else {
+      expDurEl.textContent = '—';
+    }
+  }
+
+  const previewTableEl = document.getElementById('previewTable');
+  if (!previewTableEl) return;
+
+  if (!rows.length) {
+    previewTableEl.innerHTML =
+      '<div class="p-12 text-center text-slate-500 font-mono text-sm">אין נתונים לתצוגה במאגר הנוכחי</div>';
+    return;
+  }
+
+  const preview = rows.slice(0, 50);
+  
+  // Custom Tailwind colors for the preview table
+  const tSnrColor = v => v >= 17 ? 'text-emerald-400' : v >= 8 ? 'text-amber-400' : v == null ? 'text-slate-500' : 'text-rose-400';
+  const tRssiColor = v => v > -75 ? 'text-emerald-400' : v > -90 ? 'text-amber-400' : v == null ? 'text-slate-500' : 'text-rose-400';
+
+  previewTableEl.innerHTML = `
+    <table class="w-full text-left font-mono text-xs whitespace-nowrap">
+      <thead class="bg-slate-900 text-slate-400 sticky top-0 uppercase tracking-wider text-[10px]">
+        <tr>
+          <th class="px-4 py-3">Timestamp</th>
+          <th class="px-4 py-3">ID</th>
+          <th class="px-4 py-3">Name</th>
+          <th class="px-4 py-3 text-right">SNR</th>
+          <th class="px-4 py-3 text-right">MSNR</th>
+          <th class="px-4 py-3 text-right">RSSI-A</th>
+          <th class="px-4 py-3 text-right">RSSI-B</th>
+          <th class="px-4 py-3 text-center">Status</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-800">
+        ${preview.map(r => `
+        <tr class="hover:bg-slate-800/50 transition-colors">
+          <td class="px-4 py-2.5 text-slate-300">${formatDateTime(r.ts)}</td>
+          <td class="px-4 py-2.5 text-sky-400 font-bold">${r.nodeId}</td>
+          <td class="px-4 py-2.5 text-slate-300">${r.name || ''}</td>
+          <td class="px-4 py-2.5 text-right font-bold ${tSnrColor(r.snr)}">${r.snr != null ? r.snr.toFixed(1) : '—'}</td>
+          <td class="px-4 py-2.5 text-right font-bold ${tSnrColor(r.msnr)}">${r.msnr != null ? r.msnr.toFixed(1) : '—'}</td>
+          <td class="px-4 py-2.5 text-right ${tRssiColor(r.rssiA)}">${r.rssiA != null ? r.rssiA.toFixed(1) : '—'}</td>
+          <td class="px-4 py-2.5 text-right ${tRssiColor(r.rssiB)}">${r.rssiB != null ? r.rssiB.toFixed(1) : '—'}</td>
+          <td class="px-4 py-2.5 text-center">${r.online ? '<span class="text-emerald-400">✓</span>' : '<span class="text-rose-500">✗</span>'}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+    ${rows.length > 50 ? `<div class="bg-slate-900/80 px-4 py-2 text-center text-xs font-mono text-slate-400 border-t border-slate-700">מציג 50 מתוך ${rows.length} שורות זמינות</div>` : ''}
+  `;
+}
+
+function exportExcel() {
+  const data = getExportData();
+  if (!data.length) { addLog('exportLog','err','No data to export.'); return; }
+
+  addLog('exportLog','info','Generating Excel Workbook...');
+
+  const wb = XLSX.utils.book_new();
+
+  // Raw Data
+  const rawRows = [
+    ['Timestamp','Node ID','Node Name','Online','SNR (dB)','MIMO SNR (dB)',
+     'RSSI-A (dBm)','RSSI-B (dBm)','TX Retry','RX Fail','TX Atten (dB)','64QAM','MIMO Full']
+  ];
+
+  data.forEach(snap => {
+    snap.nodes.forEach(n => {
+      rawRows.push([
+        formatDateTime(snap.ts),
+        n.nodeId, n.name || '', n.online ? 1 : 0,
+        n.snr, n.msnr, n.rssiA, n.rssiB,
+        n.txRetry, n.rxFail, n.txAtten ?? '',
+        n.mode64 ? 1 : 0, n.mimoFull ? 1 : 0,
+      ]);
+    });
+  });
+
+  const wsRaw = XLSX.utils.aoa_to_sheet(rawRows);
+  wsRaw['!cols'] = [18,8,16,7,10,12,12,12,10,10,12,8,10].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb, wsRaw, 'Raw Data');
+
+  // Summary per Node
+  const nodeIds = [...new Set(data.flatMap(s=>s.nodes.map(n=>String(n.nodeId))))];
+  const summaryRows = [
+    ['Node ID','Node Name','Samples','Online %','Avg SNR','Min SNR','Max SNR',
+     'Avg RSSI-A','Total TX Retry','Total RX Fail']
+  ];
+
+  nodeIds.forEach(id => {
+    const rows = data.flatMap(s => s.nodes.filter(n=>String(n.nodeId)===id));
+    const online = rows.filter(r=>r.online).length;
+    const snrs = rows.map(r=>r.snr).filter(v=>v!=null);
+    const rssiAs = rows.map(r=>r.rssiA).filter(v=>v!=null);
+    const name = rows[0]?.name || id;
+
+    summaryRows.push([
+      id, name, rows.length,
+      rows.length ? (online/rows.length*100).toFixed(1)+'%' : '—',
+      snrs.length ? (snrs.reduce((a,b)=>a+b,0)/snrs.length).toFixed(2) : '—',
+      snrs.length ? Math.min(...snrs).toFixed(2) : '—',
+      snrs.length ? Math.max(...snrs).toFixed(2) : '—',
+      rssiAs.length ? (rssiAs.reduce((a,b)=>a+b,0)/rssiAs.length).toFixed(2) : '—',
+      rows.reduce((a,r)=>a+(r.txRetry||0),0),
+      rows.reduce((a,r)=>a+(r.rxFail||0),0),
+    ]);
+  });
+
+  const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
+  wsSummary['!cols'] = [8,16,8,8,12,12,12,14,14,14].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary');
+
+  // Pivot Timeline
+  const times = [...new Set(data.map(s=>formatDateTime(s.ts)))];
+  const pivotHeader = ['Timestamp', ...nodeIds.map(id=>`Node ${id} SNR`)];
+  const pivotRows = [pivotHeader];
+
+  data.forEach(snap => {
+    const row = [formatDateTime(snap.ts)];
+    nodeIds.forEach(id => {
+      const n = snap.nodes.find(n=>String(n.nodeId)===id);
+      row.push(n?.snr ?? '');
+    });
+    pivotRows.push(row);
+  });
+
+  const wsPivot = XLSX.utils.aoa_to_sheet(pivotRows);
+  wsPivot['!cols'] = [18, ...nodeIds.map(()=>({wch:14}))].map(w=>typeof w==='number'?{wch:w}:w);
+  XLSX.utils.book_append_sheet(wb, wsPivot, 'SNR Timeline');
+
+  // Save
+  const ts = new Date().toISOString().slice(0,19).replace(/[:-]/g,'');
+  XLSX.writeFile(wb, `DTC_Mesh_RF_${ts}.xlsx`);
+  addLog('exportLog','ok',`Excel Exported: DTC_Mesh_RF_${ts}.xlsx (${rawRows.length-1} rows)`);
+}
+
+// ════════════════════════════════════════════════════════════
+//  STATUS & LOG
+// ════════════════════════════════════════════════════════════
+function setStatus(type, text) {
+  const dot  = document.getElementById('statusDot');
+  const span = document.getElementById('statusText');
+  if (dot) dot.className = 'pulse-dot ' + type;
+  if (span) span.textContent = text || {idle:'ממתין',live:'Live',hist:'ניתוח היסטורי',err:'שגיאה'}[type]||text;
+}
+
+function addLog(boxId, type, msg) {
+  const box = document.getElementById(boxId);
+  if (!box) return;
+  const d = document.createElement('div');
+  const colorClass = type === 'ok' ? 'text-emerald-400' : type === 'err' ? 'text-rose-400' : type === 'warn' ? 'text-amber-400' : 'text-sky-400';
+  d.className = `border-b border-slate-800/50 pb-1 ${colorClass}`;
+  d.innerHTML = `<span class="text-slate-500 mr-2">[${formatTime(new Date())}]</span> ${msg}`;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+  while (box.children.length > 50) box.removeChild(box.firstChild);
+}
+
+// ════════════════════════════════════════════════════════════
+//  TIME UTILS
+// ════════════════════════════════════════════════════════════
+function formatTime(d) {
+  return d.toLocaleTimeString('he-IL',{hour12:false});
+}
+function formatDateTime(d) {
+  return d.toLocaleString('he-IL',{hour12:false}).replace(',','');
+}
+function toLocalInput(d) {
+  const pad = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function fmtDuration(ms) {
+  const s = Math.round(ms/1000);
+  if (s < 60) return `${s} Sec`;
+  if (s < 3600) return `${Math.round(s/60)} Min`;
+  return `${(s/3600).toFixed(1)} Hr`;
+}
+
+// ════════════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════════════
+setStatus('idle','');
+
+populateNodeDropdowns();
+setupChartInteractivity();
+
+const expFrom = document.getElementById('exportFrom');
+if (expFrom) expFrom.addEventListener('change', updateExportPreview);
+
+const expTo = document.getElementById('exportTo');
+if (expTo) expTo.addEventListener('change', updateExportPreview);
+
+const expSource = document.getElementById('exportSource');
+if (expSource) expSource.addEventListener('change', updateExportPreview);
+
+const expFilter = document.getElementById('exportNodeFilter');
+if (expFilter) expFilter.addEventListener('change', updateExportPreview);
+
+window.addEventListener('resize', () => { 
+  const tabChart = document.getElementById('tab-chart');
+  if (tabChart && tabChart.classList.contains('active')) renderCharts(); 
+});
+</script>
+</body>
+</html>

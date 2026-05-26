@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>מחשבון ארכיטקטורת RF המקיף</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS for Excel Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; }
+        .ltr-text { direction: ltr; display: inline-block; }
+        .metric-card { transition: all 0.2s ease; }
+        .metric-card:hover { transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); }
+        [contenteditable="true"]:hover { background-color: #f1f5f9; cursor: text; }
+        [contenteditable="true"]:focus { background-color: #ffffff; outline: 2px solid #60a5fa; border-radius: 4px; }
+        
+        select.winner-select {
+            appearance: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: left 0.5rem center;
+            background-size: 1em;
+            padding-left: 2rem;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 text-gray-800">
+
+    <div class="max-w-7xl mx-auto space-y-6">
+        
+        <!-- Header & Controls -->
+        <div class="bg-white rounded-2xl shadow-sm p-6 md:p-8 border-b-4 border-slate-800 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-6">
+            <div>
+                <h1 class="text-3xl font-extrabold text-slate-900 mb-2">מחשבון ארכיטקטורת RF הוליסטי</h1>
+                <p class="text-slate-600 text-lg mb-4">
+                    השוואה בין תחומי התדרים, כולל השלכות שילוב TLM, אסטרטגיית קצוות ספקטרום, וטבלת החלטות חכמה.
+                </p>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="exportJSON()" class="bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold py-2 px-4 rounded-lg transition-colors shadow flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                        שמור כקובץ (JSON)
+                    </button>
+                    <button onclick="document.getElementById('importFile').click()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold py-2 px-4 rounded-lg transition-colors shadow-sm flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                        טען קובץ
+                    </button>
+                    <input type="file" id="importFile" class="hidden" accept=".json" onchange="importJSON(event)">
+
+                    <!-- NEW: Excel Export Button -->
+                    <button onclick="exportExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2 px-4 rounded-lg transition-colors shadow flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        ייצוא לאקסל (.xlsx)
+                    </button>
+                    
+                    <button onclick="resetData()" class="bg-red-50 border border-red-200 hover:bg-red-100 text-red-600 text-sm font-semibold py-2 px-4 rounded-lg transition-colors shadow-sm ml-auto">
+                        אפס נתונים
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Quick Scenarios -->
+            <div class="bg-slate-100 p-4 rounded-xl border border-slate-200 shrink-0">
+                <div class="text-sm font-bold text-slate-700 mb-3 text-center">טען תרחיש מהיר למחשבון:</div>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <button onclick="loadPreset('center')" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2 px-4 rounded-lg transition-colors shadow-sm w-full">
+                        תרחיש סטנדרטי (מרכז פס)
+                    </button>
+                    <button onclick="loadPreset('edge')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2 px-4 rounded-lg transition-colors shadow-sm w-full">
+                        תרחיש הרחקת TLM (שוליים)
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Global Inputs -->
+        <div class="bg-white rounded-2xl shadow-sm p-6 border border-slate-200">
+            <h2 class="text-xl font-bold text-slate-800 mb-4 border-b pb-2">פרמטרים מערכתיים משותפים</h2>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <div>
+                    <label class="block text-sm font-semibold text-slate-600 mb-2">מרחק עבודה (km)</label>
+                    <input type="number" id="distance" value="50" class="w-full p-2 border border-slate-300 rounded-lg text-left ltr-text focus:ring-2 focus:ring-blue-500" oninput="calculate()">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-slate-600 mb-2">קצב נתונים קבוע (Mbps)</label>
+                    <input type="number" id="data_rate" value="2" class="w-full p-2 border border-slate-300 rounded-lg text-left ltr-text focus:ring-2 focus:ring-blue-500" oninput="calculate()">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-slate-600 mb-2">רוחב אלומה אנטנה (°)</label>
+                    <input type="number" id="beamwidth" value="100" class="w-full p-2 border border-slate-300 rounded-lg text-left ltr-text bg-slate-50 focus:ring-2 focus:ring-blue-500" oninput="calculate()">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-slate-600 mb-2">הספק שידור כולל (dBm)</label>
+                    <input type="number" id="tx_power" value="30" class="w-full p-2 border border-slate-300 rounded-lg text-left ltr-text focus:ring-2 focus:ring-blue-500" oninput="calculate()">
+                </div>
+            </div>
+            <div class="mt-4 p-3 bg-blue-50 text-blue-800 rounded-lg text-sm">
+                <strong class="font-bold">פרדוקס האנטנה:</strong> רוחב אלומה של <span id="bw_display" class="font-bold">100</span> מעלות מכתיב שבח פיזיקלי קבוע של <span id="calc_gain" class="font-bold ltr-text">5.1 dBi</span> בשני תחומי התדרים. באופציה ב', האנטנה תהיה פשוט קטנה יותר פיזית.
+            </div>
+        </div>
+
+        <!-- Comparison Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            
+            <!-- Option A -->
+            <div class="bg-white rounded-2xl shadow-md border-t-4 border-blue-600 overflow-hidden">
+                <div class="bg-slate-50 p-6 border-b border-slate-100 flex justify-between items-center">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">אופציה א': תחום תחתון</h2>
+                        <p class="text-blue-600 font-semibold mt-1">ערוץ של 6MHz</p>
+                    </div>
+                    <div class="text-left">
+                        <input type="number" id="a_freq" value="2800" class="w-24 p-1 text-lg font-bold border rounded ltr-text text-blue-700" oninput="calculate()">
+                        <span class="text-sm font-bold text-slate-500">MHz</span>
+                    </div>
+                </div>
+                <div class="p-6 space-y-4">
+                    <div class="flex justify-between items-center py-2 border-b border-slate-100">
+                        <span class="text-slate-600 flex items-center gap-2">
+                            הפסדי סינון (Tx/Rx Loss)
+                            <input type="number" id="a_loss" value="2.0" step="0.5" class="w-16 p-1 text-sm border rounded ltr-text" oninput="calculate()">
+                        </span>
+                        <span class="font-mono font-bold text-slate-800 ltr-text" id="a_loss_disp">2.0 dB</span>
+                    </div>
+                    <div class="flex justify-between items-center py-2 border-b border-slate-100">
+                        <span class="text-slate-600">שבח אנטנה (Tx/Rx)</span>
+                        <span class="font-mono font-bold text-slate-800 ltr-text" id="a_gain">5.1 dBi</span>
+                    </div>
+                    <div class="flex justify-between items-center py-2 border-b border-slate-100">
+                        <span class="text-slate-600">הפסדי התפשטות באוויר (FSPL)</span>
+                        <span class="font-mono font-bold text-red-500 ltr-text" id="a_fspl">0.0 dB</span>
+                    </div>
+                    
+                    <div class="mt-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                        <h3 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-2">קליטה ורגישות (6MHz)</h3>
+                        <div class="flex justify-between items-center py-1">
+                            <span class="text-sm text-slate-600">רצפת רעש תרמי (kTB)</span>
+                            <span class="font-mono text-sm text-slate-800 ltr-text" id="a_noise">-106.2 dBm</span>
+                        </div>
+                        <div class="flex justify-between items-center py-1">
+                            <span class="text-sm text-slate-600">שבח עיבוד (Processing Gain)</span>
+                            <span class="font-mono text-sm text-green-600 ltr-text" id="a_pg">+4.8 dB</span>
+                        </div>
+                        <div class="flex justify-between items-center py-2 mt-2 border-t border-slate-200">
+                            <span class="font-bold text-slate-800">רגישות אפקטיבית (Sensitivity)</span>
+                            <span class="font-mono font-bold text-blue-600 ltr-text" id="a_sens">-101.4 dBm</span>
+                        </div>
+                    </div>
+
+                    <div class="pt-4">
+                        <div class="bg-blue-600 text-white p-4 rounded-xl flex justify-between items-center shadow-inner">
+                            <span class="text-lg font-bold">יתרת מאזן ערוץ</span>
+                            <span class="text-3xl font-extrabold font-mono ltr-text" id="a_margin">0.0 dB</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Option B -->
+            <div class="bg-white rounded-2xl shadow-md border-t-4 border-emerald-500 overflow-hidden">
+                <div class="bg-slate-50 p-6 border-b border-slate-100 flex justify-between items-center">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">אופציה ב': תחום עליון</h2>
+                        <p class="text-emerald-600 font-semibold mt-1">ערוץ של 10MHz</p>
+                    </div>
+                    <div class="text-left">
+                        <input type="number" id="b_freq" value="4000" class="w-24 p-1 text-lg font-bold border rounded ltr-text text-emerald-700" oninput="calculate()">
+                        <span class="text-sm font-bold text-slate-500">MHz</span>
+                    </div>
+                </div>
+                <div class="p-6 space-y-4">
+                    <div class="flex justify-between items-center py-2 border-b border-slate-100">
+                        <span class="text-slate-600 flex items-center gap-2">
+                            הפסדי סינון (Tx/Rx Loss)
+                            <input type="number" id="b_loss" value="3.5" step="0.5" class="w-16 p-1 text-sm border rounded ltr-text" oninput="calculate()">
+                        </span>
+                        <span class="font-mono font-bold text-slate-800 ltr-text" id="b_loss_disp">3.5 dB</span>
+                    </div>
+                    <div class="flex justify-between items-center py-2 border-b border-slate-100">
+                        <span class="text-slate-600">שבח אנטנה (Tx/Rx)</span>
+                        <span class="font-mono font-bold text-slate-800 ltr-text" id="b_gain">5.1 dBi</span>
+                    </div>
+                    <div class="flex justify-between items-center py-2 border-b border-slate-100">
+                        <span class="text-slate-600">הפסדי התפשטות באוויר (FSPL)</span>
+                        <span class="font-mono font-bold text-red-500 ltr-text" id="b_fspl">0.0 dB</span>
+                    </div>
+                    
+                    <div class="mt-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                        <h3 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-2">קליטה ורגישות (10MHz)</h3>
+                        <div class="flex justify-between items-center py-1">
+                            <span class="text-sm text-slate-600">רצפת רעש תרמי (kTB)</span>
+                            <span class="font-mono text-sm text-slate-800 ltr-text" id="b_noise">-104.0 dBm</span>
+                        </div>
+                        <div class="flex justify-between items-center py-1">
+                            <span class="text-sm text-slate-600">שבח עיבוד (Processing Gain)</span>
+                            <span class="font-mono text-sm text-green-600 ltr-text" id="b_pg">+7.0 dB</span>
+                        </div>
+                        <div class="flex justify-between items-center py-2 mt-2 border-t border-slate-200">
+                            <span class="font-bold text-slate-800">רגישות אפקטיבית (Sensitivity)</span>
+                            <span class="font-mono font-bold text-emerald-600 ltr-text" id="b_sens">-101.4 dBm</span>
+                        </div>
+                    </div>
+
+                    <div class="pt-4">
+                        <div class="bg-emerald-500 text-white p-4 rounded-xl flex justify-between items-center shadow-inner">
+                            <span class="text-lg font-bold">יתרת מאזן ערוץ</span>
+                            <span class="text-3xl font-extrabold font-mono ltr-text" id="b_margin">0.0 dB</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Delta & Jamming Card -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="md:col-span-1 bg-slate-900 rounded-2xl shadow-lg p-6 text-center text-white flex flex-col justify-center">
+                <h3 class="text-slate-400 font-semibold mb-2">פער מאזן הערוץ (The Delta)</h3>
+                <div class="text-5xl font-extrabold font-mono text-red-400 ltr-text" id="delta_margin">0.0 dB</div>
+                <p class="text-sm text-slate-300 mt-4">הפער נובע נטו מעליית התדר (FSPL) ומאילוצי הפילטרים.</p>
+            </div>
+            <div class="md:col-span-2 bg-white rounded-2xl shadow-sm border border-emerald-100 p-6">
+                <h3 class="text-xl font-bold text-slate-800 mb-4 flex items-center gap-2">
+                    <svg class="w-6 h-6 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                    יתרון החסינות של אופציה ב' (Anti-Jamming)
+                </h3>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
+                        <div class="text-emerald-800 font-bold text-lg mb-1">רווח מול חוסם צר-סרט</div>
+                        <div class="text-3xl font-mono font-extrabold text-emerald-600 ltr-text" id="jam_gain">+2.2 dB</div>
+                        <div class="text-sm text-emerald-700 mt-1">יתרון שבח העיבוד מריחה של 10MHz</div>
+                    </div>
+                    <div class="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
+                        <div class="text-emerald-800 font-bold text-lg mb-1">ספקטרום דילוגים</div>
+                        <div class="text-3xl font-mono font-extrabold text-emerald-600 ltr-text">1000 MHz</div>
+                        <div class="text-sm text-emerald-700 mt-1">מגרש משחקים רחב משמעותית לבריחה</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Master Table -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+            <div class="flex flex-col md:flex-row justify-between items-center mb-4 border-b pb-2 gap-4">
+                <h2 class="text-2xl font-bold text-slate-800">טבלת המאסטר: סיכום בחירת ארכיטקטורה</h2>
+                <div class="flex items-center gap-2">
+                    <span class="bg-blue-50 text-blue-700 text-sm font-bold px-3 py-1.5 rounded-full border border-blue-200 shadow-sm animate-pulse">
+                        נשמר אוטומטית!
+                    </span>
+                </div>
+            </div>
+            
+            <div class="overflow-x-auto">
+                <table class="w-full text-right border-collapse min-w-[1000px]" id="masterTable">
+                    <thead class="bg-slate-100 text-slate-700">
+                        <tr>
+                            <th class="p-3 border border-slate-200 font-bold w-[20%]">פרמטר מערכתי</th>
+                            <th class="p-3 border border-slate-200 font-bold text-blue-800 w-[30%]">אופציה א' (תדר תחתון)</th>
+                            <th class="p-3 border border-slate-200 font-bold text-emerald-800 w-[30%]">אופציה ב' (תדר עליון)</th>
+                            <th class="p-3 border border-slate-200 font-bold bg-slate-200 text-center w-[15%]">מסקנה / המנצח</th>
+                            <th class="p-3 border border-slate-200 font-bold text-center w-[5%]">פעולות</th>
+                        </tr>
+                    </thead>
+                    <tbody class="text-slate-700 text-sm md:text-base" id="tableBody">
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mt-4 flex justify-start">
+                <button onclick="addRow()" class="bg-slate-800 hover:bg-slate-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors shadow flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                    הוסף שורה לטבלה
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script id="defaultTableData" type="application/json">
+    [
+        {"p1": "טווח כיסוי מקסימלי (Link Budget)", "p2": "מעולה. הפסדי התפשטות (FSPL) נמוכים משמעותית.", "p3": "נחות. סופג עונש של 3dB עד 5dB (באזור 4.5G) התפשטות באוויר.", "winner": "A"},
+        {"p1": "ממדים פיזיים (MIMO)", "p2": "אורך גל ארוך דורש אנטנות גדולות יותר לזווית נתונה.", "p3": "מצוין למזעור. אנטנות 4x4 יתפסו פחות שטח פנים.", "winner": "B"},
+        {"p1": "רגישות מקלט לרעש תרמי (טווח נקי)", "p2": "זהה.", "p3": "זהה. (שבח העיבוד של 10MHz מקזז בדיוק את פתיחת מסנן הרעש).", "winner": "TIE"},
+        {"p1": "חסינות לוחמה אלקטרונית (Jamming)", "p2": "סבירה. ספקטרום דילוגים של 600MHz.", "p3": "עליונות מוחלטת. ספקטרום 1000MHz ועוד 2.2dB חסינות על 10MHz.", "winner": "B_KO"},
+        {"p1": "רוחב חלון קליטה (הרמוניות)", "p2": "600MHz. חצאיות חדות מגנות על ה-LNA מהרמוניות.", "p3": "1000MHz פתוח מוריד את ה-Q. סכנת חדירת הרמוניות 2GHz שחונקות מקלט.", "winner": "A"},
+        {"p1": "מורכבות מסנני RF (Front-End)", "p2": "רכיבי מדף (COTS) זולים. קל יחסית להשיג בידוד מעולה.", "p3": "דורש מסנני Custom יקרים ורחבים. סכנה לעיוותי פאזה בקצוות.", "winner": "A"},
+        {"p1": "בחירת שבב RFSoC (נייקוויסט)", "p2": "מאפשר דגימה ישירה ב-ZU63DR. חסכוני בחשמל וזול משמעותית.", "p3": "מחייב שדרוג ל-ZU43DR היקר/בזבזני או הוספת ממירי תדר חיצוניים.", "winner": "A_KO"},
+        {"p1": "תרחיש TLM במרכז התחום", "p2": "אפשרי. מרווח סביר למסנני מדף SMT זעירים להשגת 50dB בידוד.", "p3": "סיוט הנדסי. דורש מסנן Cavity עצום כדי להעביר 1GHz ולחסום את 3.3G.", "winner": "A_KO"},
+        {"p1": "תרחיש TLM הרחקה לשוליים", "p2": "פותר את בעיית הפילטר, ושומר על מאזן ערוץ מצוין באוויר (2.55GHz).", "p3": "פותר את בעיית הפילטר, אך סופג עונש אדיר של 4.8dB באוויר (4.45GHz).", "winner": "A_KO"},
+        {"p1": "חיים בצוותא (Coexistence)", "p2": "אזור מוכר להתמודדות (סלולר B41/WiFi). סינון סטנדרטי מספיק.", "p3": "סכנה רגולטורית קשה באזור 4.4G: התנגשות חזיתית עם מכ\"מי גובה תעופתיים.", "winner": "A"}
+    ]
+    </script>
+
+    <script>
+        // ─── Physics ───────────────────────────────────────────────────────────
+        function calcFSPL(dist_km, freq_mhz) {
+            return 32.44 + 20 * Math.log10(dist_km) + 20 * Math.log10(freq_mhz);
+        }
+        function calcThermalNoise(bw_mhz) {
+            return -174 + 10 * Math.log10(bw_mhz * 1e6);
+        }
+        function calcProcessingGain(bw_mhz, data_rate_mbps) {
+            return 10 * Math.log10(bw_mhz / data_rate_mbps);
+        }
+
+        // Store latest computed values for Excel export
+        let _computed = {};
+
+        function loadPreset(type) {
+            if (type === 'center') {
+                document.getElementById('a_freq').value = 2800;
+                document.getElementById('a_loss').value = 2.0;
+                document.getElementById('b_freq').value = 4000;
+                document.getElementById('b_loss').value = 3.5;
+            } else if (type === 'edge') {
+                document.getElementById('a_freq').value = 2550;
+                document.getElementById('a_loss').value = 2.0;
+                document.getElementById('b_freq').value = 4450;
+                document.getElementById('b_loss').value = 2.0;
+            }
+            calculate();
+        }
+
+        function calculate() {
+            const dist      = parseFloat(document.getElementById('distance').value)  || 1;
+            const tx_pwr    = parseFloat(document.getElementById('tx_power').value)  || 30;
+            const data_rate = parseFloat(document.getElementById('data_rate').value) || 2;
+            let   beamwidth = parseFloat(document.getElementById('beamwidth').value) || 100;
+            if (beamwidth < 10)  beamwidth = 10;
+            if (beamwidth > 360) beamwidth = 360;
+
+            const f_a   = parseFloat(document.getElementById('a_freq').value) || 2800;
+            const f_b   = parseFloat(document.getElementById('b_freq').value) || 4000;
+            const loss_a = parseFloat(document.getElementById('a_loss').value) || 0;
+            const loss_b = parseFloat(document.getElementById('b_loss').value) || 0;
+
+            const bw_a = 6, bw_b = 10;
+
+            if (document.getElementById('bw_display'))  document.getElementById('bw_display').innerText  = beamwidth;
+            if (document.getElementById('a_loss_disp')) document.getElementById('a_loss_disp').innerText = loss_a.toFixed(1) + " dB";
+            if (document.getElementById('b_loss_disp')) document.getElementById('b_loss_disp').innerText = loss_b.toFixed(1) + " dB";
+
+            const gain_dBi      = 10 * Math.log10(32400 / (beamwidth * beamwidth));
+            const formattedGain = gain_dBi.toFixed(1) + " dBi";
+            if (document.getElementById('calc_gain')) document.getElementById('calc_gain').innerText = formattedGain;
+            if (document.getElementById('a_gain'))    document.getElementById('a_gain').innerText    = formattedGain;
+            if (document.getElementById('b_gain'))    document.getElementById('b_gain').innerText    = formattedGain;
+
+            const RX_NF = 3.0, REQ_EB_NO = 5.0;
+
+            // Option A
+            const fspl_a   = calcFSPL(dist, f_a);
+            const noise_a  = calcThermalNoise(bw_a);
+            const pg_a     = calcProcessingGain(bw_a, data_rate);
+            const sens_a   = noise_a + RX_NF + REQ_EB_NO - pg_a;
+            const rx_pwr_a = tx_pwr - loss_a + (2 * gain_dBi) - fspl_a - loss_a;
+            const margin_a = rx_pwr_a - sens_a;
+
+            // Option B
+            const fspl_b   = calcFSPL(dist, f_b);
+            const noise_b  = calcThermalNoise(bw_b);
+            const pg_b     = calcProcessingGain(bw_b, data_rate);
+            const sens_b   = noise_b + RX_NF + REQ_EB_NO - pg_b;
+            const rx_pwr_b = tx_pwr - loss_b + (2 * gain_dBi) - fspl_b - loss_b;
+            const margin_b = rx_pwr_b - sens_b;
+
+            // Save for export
+            _computed = {
+                dist, tx_pwr, data_rate, beamwidth, gain_dBi,
+                f_a, f_b, loss_a, loss_b,
+                fspl_a, noise_a, pg_a, sens_a, rx_pwr_a, margin_a,
+                fspl_b, noise_b, pg_b, sens_b, rx_pwr_b, margin_b,
+                delta: margin_b - margin_a,
+                jam_gain: pg_b - pg_a
+            };
+
+            // Update UI
+            const set = (id, val) => { const el = document.getElementById(id); if (el) el.innerText = val; };
+            set('a_fspl',   fspl_a.toFixed(1)  + " dB");
+            set('a_noise',  noise_a.toFixed(1)  + " dBm");
+            set('a_pg',     "+" + pg_a.toFixed(1) + " dB");
+            set('a_sens',   sens_a.toFixed(1)   + " dBm");
+            set('a_margin', margin_a.toFixed(1) + " dB");
+            set('b_fspl',   fspl_b.toFixed(1)   + " dB");
+            set('b_noise',  noise_b.toFixed(1)   + " dBm");
+            set('b_pg',     "+" + pg_b.toFixed(1) + " dB");
+            set('b_sens',   sens_b.toFixed(1)    + " dBm");
+            set('b_margin', margin_b.toFixed(1)  + " dB");
+            set('jam_gain', "+" + (pg_b - pg_a).toFixed(1) + " dB");
+
+            const deltaEl = document.getElementById('delta_margin');
+            if (deltaEl) {
+                const d = margin_b - margin_a;
+                deltaEl.innerText   = (d > 0 ? '+' : '') + d.toFixed(1) + " dB";
+                deltaEl.className   = `text-5xl font-extrabold font-mono ltr-text my-2 ${d < 0 ? 'text-red-400' : 'text-emerald-400'}`;
+            }
+
+            saveState();
+        }
+
+        // ─── Excel Export ──────────────────────────────────────────────────────
+        function exportExcel() {
+            const wb = XLSX.utils.book_new();
+            const c  = _computed;
+            const date = new Date().toLocaleDateString('he-IL');
+
+            // ── Helper style objects ──
+            const hdrBlue  = { font: { bold: true, color: { rgb: "FFFFFF" }, name: "Arial", sz: 11 },
+                               fill: { patternType: "solid", fgColor: { rgb: "1D4ED8" } },
+                               alignment: { horizontal: "center", vertical: "center", wrapText: true } };
+            const hdrGreen = { font: { bold: true, color: { rgb: "FFFFFF" }, name: "Arial", sz: 11 },
+                               fill: { patternType: "solid", fgColor: { rgb: "059669" } },
+                               alignment: { horizontal: "center", vertical: "center", wrapText: true } };
+            const hdrSlate = { font: { bold: true, color: { rgb: "FFFFFF" }, name: "Arial", sz: 11 },
+                               fill: { patternType: "solid", fgColor: { rgb: "334155" } },
+                               alignment: { horizontal: "center", vertical: "center", wrapText: true } };
+            const hdrGray  = { font: { bold: true, color: { rgb: "1E293B" }, name: "Arial", sz: 11 },
+                               fill: { patternType: "solid", fgColor: { rgb: "CBD5E1" } },
+                               alignment: { horizontal: "center", vertical: "center", wrapText: true } };
+            const cellBase = { font: { name: "Arial", sz: 10 }, alignment: { vertical: "center", wrapText: true } };
+            const numStyle = { font: { name: "Courier New", sz: 10, bold: true }, alignment: { horizontal: "center", vertical: "center" } };
+            const boldCell = { font: { name: "Arial", sz: 10, bold: true }, alignment: { vertical: "center", wrapText: true } };
+            const titleSt  = { font: { name: "Arial", sz: 14, bold: true, color: { rgb: "1E293B" } },
+                               alignment: { horizontal: "center", vertical: "center" } };
+            const subSt    = { font: { name: "Arial", sz: 10, color: { rgb: "64748B" } },
+                               alignment: { horizontal: "center", vertical: "center" } };
+            const winA     = { font: { name: "Arial", sz: 10, bold: true, color: { rgb: "1D4ED8" } },
+                               fill: { patternType: "solid", fgColor: { rgb: "DBEAFE" } },
+                               alignment: { horizontal: "center", vertical: "center" } };
+            const winB     = { font: { name: "Arial", sz: 10, bold: true, color: { rgb: "065F46" } },
+                               fill: { patternType: "solid", fgColor: { rgb: "D1FAE5" } },
+                               alignment: { horizontal: "center", vertical: "center" } };
+            const winTie   = { font: { name: "Arial", sz: 10, bold: true, color: { rgb: "475569" } },
+                               fill: { patternType: "solid", fgColor: { rgb: "F1F5F9" } },
+                               alignment: { horizontal: "center", vertical: "center" } };
+
+            function cell(v, s) { return { v, s, t: typeof v === 'number' ? 'n' : 's' }; }
+            function num(v, s)  { return { v: parseFloat(v.toFixed(2)), s: s || numStyle, t: 'n' }; }
+
+            // ════════════════════════════════════════════════════
+            // SHEET 1: Link Budget Summary
+            // ════════════════════════════════════════════════════
+            const ws1_data = [];
+
+            // Title block
+            ws1_data.push([ cell("RF Architecture Holistic Calculator", titleSt), "", "", "" ]);
+            ws1_data.push([ cell(`Generated: ${date}  |  Distance: ${c.dist} km  |  Tx Power: ${c.tx_pwr} dBm  |  Data Rate: ${c.data_rate} Mbps  |  Beamwidth: ${c.beamwidth}°`, subSt), "", "", "" ]);
+            ws1_data.push(["", "", "", ""]);
+
+            // Section header: Inputs
+            ws1_data.push([ cell("פרמטרים מערכתיים משותפים — System Inputs", hdrSlate), "", "", "" ]);
+            ws1_data.push([ cell("פרמטר / Parameter", hdrGray), cell("ערך / Value", hdrGray), cell("יחידה / Unit", hdrGray), "" ]);
+            ws1_data.push([ cell("מרחק עבודה", cellBase), num(c.dist), cell("km", cellBase), "" ]);
+            ws1_data.push([ cell("הספק שידור", cellBase), num(c.tx_pwr), cell("dBm", cellBase), "" ]);
+            ws1_data.push([ cell("קצב נתונים", cellBase), num(c.data_rate), cell("Mbps", cellBase), "" ]);
+            ws1_data.push([ cell("רוחב אלומה", cellBase), num(c.beamwidth), cell("°", cellBase), "" ]);
+            ws1_data.push([ cell("שבח אנטנה (מחושב)", boldCell), num(c.gain_dBi), cell("dBi", cellBase), "" ]);
+            ws1_data.push(["", "", "", ""]);
+
+            // Section header: Link Budget
+            ws1_data.push([ cell("מאזן הקשר (Link Budget) — השוואה", hdrSlate), "", "", "" ]);
+            ws1_data.push([
+                cell("פרמטר / Parameter", hdrGray),
+                cell("אופציה א' — Lower Band", hdrBlue),
+                cell("אופציה ב' — Upper Band", hdrGreen),
+                cell("יחידה / Unit", hdrGray)
+            ]);
+
+            const rows = [
+                ["תדר מרכזי (Center Freq)",    c.f_a,      c.f_b,      "MHz"],
+                ["רוחב סרט ערוץ (BW)",         6,          10,         "MHz"],
+                ["הפסדי סינון (Filter Loss)",   c.loss_a,   c.loss_b,   "dB"],
+                ["שבח אנטנה (Antenna Gain)",    c.gain_dBi, c.gain_dBi, "dBi"],
+                ["FSPL (הפסדי התפשטות)",        c.fspl_a,   c.fspl_b,   "dB"],
+                ["הספק קליטה (Rx Power)",       c.rx_pwr_a, c.rx_pwr_b, "dBm"],
+                ["רצפת רעש תרמי (kTB)",         c.noise_a,  c.noise_b,  "dBm"],
+                ["שבח עיבוד (Processing Gain)", c.pg_a,     c.pg_b,     "dB"],
+                ["רגישות אפקטיבית (Sensitivity)", c.sens_a, c.sens_b,   "dBm"],
+            ];
+            rows.forEach(([label, va, vb, unit]) => {
+                ws1_data.push([ cell(label, cellBase), num(va), num(vb), cell(unit, cellBase) ]);
+            });
+
+            // Margin row (highlighted)
+            const marginRowStyle = (color) => ({
+                font: { name: "Arial", sz: 11, bold: true, color: { rgb: "FFFFFF" } },
+                fill: { patternType: "solid", fgColor: { rgb: color } },
+                alignment: { horizontal: "center", vertical: "center" }
+            });
+            ws1_data.push([
+                cell("יתרת מאזן ערוץ (Link Margin)", { font: { name: "Arial", sz: 11, bold: true }, fill: { patternType: "solid", fgColor: { rgb: "F1F5F9" } }, alignment: { vertical: "center" } }),
+                { v: parseFloat(c.margin_a.toFixed(2)), s: marginRowStyle("1D4ED8"), t: 'n' },
+                { v: parseFloat(c.margin_b.toFixed(2)), s: marginRowStyle("059669"), t: 'n' },
+                cell("dB", cellBase)
+            ]);
+
+            ws1_data.push(["", "", "", ""]);
+
+            // Delta summary
+            ws1_data.push([ cell("פער מאזן ערוץ (ב' פחות א')", hdrSlate), "", "", "" ]);
+            const deltaColor = c.delta < 0 ? "DC2626" : "059669";
+            ws1_data.push([
+                cell("Delta (Margin B - Margin A)", boldCell),
+                { v: parseFloat(c.delta.toFixed(2)), s: { font: { name: "Courier New", sz: 14, bold: true, color: { rgb: deltaColor } }, alignment: { horizontal: "center" } }, t: 'n' },
+                cell("dB", cellBase),
+                cell(c.delta < 0 ? "⚠ אופציה א' עדיפה" : "✓ אופציה ב' עדיפה", { font: { name: "Arial", sz: 10, bold: true, color: { rgb: deltaColor } } })
+            ]);
+            ws1_data.push([
+                cell("יתרון חסינות Anti-Jamming", boldCell),
+                { v: parseFloat(c.jam_gain.toFixed(2)), s: { font: { name: "Courier New", sz: 12, bold: true, color: { rgb: "059669" } }, alignment: { horizontal: "center" } }, t: 'n' },
+                cell("dB", cellBase),
+                cell("לטובת אופציה ב' — ספקטרום 1000MHz", cellBase)
+            ]);
+
+            const ws1 = XLSX.utils.aoa_to_sheet(ws1_data);
+
+            // Merges for title and section headers
+            ws1['!merges'] = [
+                { s: { r: 0, c: 0 }, e: { r: 0, c: 3 } },
+                { s: { r: 1, c: 0 }, e: { r: 1, c: 3 } },
+                { s: { r: 3, c: 0 }, e: { r: 3, c: 3 } },
+                { s: { r: 10, c: 0 }, e: { r: 10, c: 3 } },
+                { s: { r: 21, c: 0 }, e: { r: 21, c: 3 } },  // delta header
+            ];
+
+            ws1['!cols'] = [{ wch: 36 }, { wch: 20 }, { wch: 20 }, { wch: 14 }];
+            ws1['!rows'] = [{ hpt: 28 }, { hpt: 18 }];
+
+            XLSX.utils.book_append_sheet(wb, ws1, "Link Budget");
+
+            // ════════════════════════════════════════════════════
+            // SHEET 2: Master Decision Table
+            // ════════════════════════════════════════════════════
+            const ws2_data = [];
+
+            ws2_data.push([ cell("טבלת החלטות ארכיטקטורה — Master Decision Matrix", titleSt), "", "", "" ]);
+            ws2_data.push([ cell(`Generated: ${date}`, subSt), "", "", "" ]);
+            ws2_data.push(["", "", "", ""]);
+
+            ws2_data.push([
+                cell("פרמטר מערכתי", hdrGray),
+                cell("אופציה א' (תדר תחתון)", hdrBlue),
+                cell("אופציה ב' (תדר עליון)", hdrGreen),
+                cell("מסקנה / המנצח", hdrGray)
+            ]);
+
+            const WINNER_MAP = {
+                "A":    { label: "✓ אופציה א'",           style: winA },
+                "A_KO": { label: "★ אופציה א' (נוקאאוט)", style: { ...winA, fill: { patternType: "solid", fgColor: { rgb: "BFDBFE" } } } },
+                "B":    { label: "✓ אופציה ב'",           style: winB },
+                "B_KO": { label: "★ אופציה ב' (נוקאאוט)", style: { ...winB, fill: { patternType: "solid", fgColor: { rgb: "A7F3D0" } } } },
+                "TIE":  { label: "= תיקו הנדסי",          style: winTie }
+            };
+
+            const tableRows = document.querySelectorAll('#tableBody tr');
+            tableRows.forEach(tr => {
+                const p1 = tr.cells[0].innerText.trim();
+                const p2 = tr.cells[1].innerText.trim();
+                const p3 = tr.cells[2].innerText.trim();
+                const w  = tr.querySelector('select').value;
+                const wm = WINNER_MAP[w] || WINNER_MAP["TIE"];
+
+                ws2_data.push([
+                    cell(p1, boldCell),
+                    cell(p2, { ...cellBase, alignment: { ...cellBase.alignment, horizontal: "right" } }),
+                    cell(p3, { ...cellBase, alignment: { ...cellBase.alignment, horizontal: "right" } }),
+                    cell(wm.label, wm.style)
+                ]);
+            });
+
+            // Score tally
+            ws2_data.push(["", "", "", ""]);
+            ws2_data.push([ cell("ניקוד סופי — Final Score", hdrSlate), "", "", "" ]);
+
+            let scoreA = 0, scoreB = 0, ties = 0;
+            tableRows.forEach(tr => {
+                const w = tr.querySelector('select').value;
+                if (w === 'A' || w === 'A_KO') scoreA++;
+                else if (w === 'B' || w === 'B_KO') scoreB++;
+                else ties++;
+            });
+
+            ws2_data.push([ cell("פרמטרים שזכתה אופציה א'", boldCell), { v: scoreA, s: { ...numStyle, font: { ...numStyle.font, color: { rgb: "1D4ED8" } } }, t: 'n' }, "", "" ]);
+            ws2_data.push([ cell("פרמטרים שזכתה אופציה ב'", boldCell), { v: scoreB, s: { ...numStyle, font: { ...numStyle.font, color: { rgb: "065F46" } } }, t: 'n' }, "", "" ]);
+            ws2_data.push([ cell("תיקו", boldCell), { v: ties, s: numStyle, t: 'n' }, "", "" ]);
+
+            const winner = scoreA > scoreB ? "🏆 אופציה א' — המנצחת הכוללת" : scoreB > scoreA ? "🏆 אופציה ב' — המנצחת הכוללת" : "= תיקו כולל";
+            const winnerColor = scoreA > scoreB ? "1D4ED8" : scoreB > scoreA ? "065F46" : "475569";
+            ws2_data.push([ cell(winner, { font: { name: "Arial", sz: 12, bold: true, color: { rgb: winnerColor } }, alignment: { horizontal: "center" } }), "", "", "" ]);
+
+            const ws2 = XLSX.utils.aoa_to_sheet(ws2_data);
+            ws2['!merges'] = [
+                { s: { r: 0, c: 0 }, e: { r: 0, c: 3 } },
+                { s: { r: 1, c: 0 }, e: { r: 1, c: 3 } },
+            ];
+            ws2['!cols'] = [{ wch: 30 }, { wch: 40 }, { wch: 40 }, { wch: 24 }];
+
+            // Add score tally merges (dynamic row positions)
+            const baseRow = 4 + tableRows.length + 2;
+            ws2['!merges'].push({ s: { r: baseRow, c: 0 }, e: { r: baseRow, c: 3 } });
+            ws2['!merges'].push({ s: { r: baseRow + 4, c: 0 }, e: { r: baseRow + 4, c: 3 } });
+
+            XLSX.utils.book_append_sheet(wb, ws2, "Decision Matrix");
+
+            // ── Write file ──
+            const dateStr = new Date().toISOString().slice(0, 10);
+            XLSX.writeFile(wb, `RF_Architecture_${dateStr}.xlsx`);
+        }
+
+        // ─── Table Management ──────────────────────────────────────────────────
+        const SELECT_OPTIONS = [
+            { val: "A",    text: "אופציה א'" },
+            { val: "A_KO", text: "אופציה א' (נוקאאוט)" },
+            { val: "B",    text: "אופציה ב'" },
+            { val: "B_KO", text: "אופציה ב' (נוקאאוט)" },
+            { val: "TIE",  text: "תיקו הנדסי" }
+        ];
+
+        function getWinnerStyles(val) {
+            if (val === 'A' || val === 'A_KO') return { td: 'bg-blue-50 border-blue-100', select: 'text-blue-800 font-extrabold' };
+            if (val === 'B' || val === 'B_KO') return { td: 'bg-emerald-50 border-emerald-100', select: 'text-emerald-800 font-extrabold' };
+            return { td: 'bg-slate-100 border-slate-200', select: 'text-slate-600 font-bold' };
+        }
+
+        function createRowHTML(data) {
+            const styles = getWinnerStyles(data.winner);
+            const optionsHTML = SELECT_OPTIONS.map(opt =>
+                `<option value="${opt.val}" ${opt.val === data.winner ? 'selected' : ''}>${opt.text}</option>`
+            ).join('');
+            return `
+                <tr class="hover:bg-slate-50 transition-colors group">
+                    <td contenteditable="true" class="p-3 border border-slate-200 font-semibold bg-white" onblur="saveState()">${data.p1}</td>
+                    <td contenteditable="true" class="p-3 border border-slate-200" onblur="saveState()">${data.p2}</td>
+                    <td contenteditable="true" class="p-3 border border-slate-200" onblur="saveState()">${data.p3}</td>
+                    <td class="p-0 border ${styles.td} transition-colors duration-300">
+                        <select class="winner-select w-full h-full p-3 bg-transparent cursor-pointer outline-none text-center ${styles.select}" onchange="handleSelectChange(this)">
+                            ${optionsHTML}
+                        </select>
+                    </td>
+                    <td class="p-2 border border-slate-200 text-center">
+                        <button onclick="deleteRow(this)" class="text-slate-400 hover:text-red-500 hover:bg-red-50 p-2 rounded transition-colors opacity-50 group-hover:opacity-100" title="מחק שורה">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        </button>
+                    </td>
+                </tr>`;
+        }
+
+        function handleSelectChange(selectElem) {
+            const val = selectElem.value;
+            const td  = selectElem.parentElement;
+            const styles = getWinnerStyles(val);
+            td.className = `p-0 border transition-colors duration-300 ${styles.td}`;
+            selectElem.className = `winner-select w-full h-full p-3 bg-transparent cursor-pointer outline-none text-center ${styles.select}`;
+            saveState();
+        }
+
+        function addRow() {
+            const tbody = document.getElementById('tableBody');
+            tbody.insertAdjacentHTML('beforeend', createRowHTML({ p1: "פרמטר חדש...", p2: "הזן פירוט...", p3: "הזן פירוט...", winner: "TIE" }));
+            saveState();
+        }
+
+        function deleteRow(btn) {
+            if (confirm("האם למחוק שורה זו?")) { btn.closest('tr').remove(); saveState(); }
+        }
+
+        // ─── State ─────────────────────────────────────────────────────────────
+        function buildStateObject() {
+            const ids = ['distance','data_rate','beamwidth','tx_power','a_freq','b_freq','a_loss','b_loss'];
+            const inputs = {};
+            ids.forEach(id => inputs[id] = document.getElementById(id).value);
+            const tableRows = [];
+            document.querySelectorAll('#tableBody tr').forEach(tr => {
+                tableRows.push({ p1: tr.cells[0].innerText.trim(), p2: tr.cells[1].innerText.trim(), p3: tr.cells[2].innerText.trim(), winner: tr.querySelector('select').value });
+            });
+            return { inputs, tableRows };
+        }
+
+        function restoreState(state) {
+            if (state.inputs) {
+                const def = { distance:50, data_rate:2, beamwidth:100, tx_power:30, a_freq:2800, b_freq:4000, a_loss:2.0, b_loss:3.5 };
+                Object.keys(def).forEach(id => {
+                    document.getElementById(id).value = state.inputs[id] !== undefined ? state.inputs[id] : def[id];
+                });
+            }
+            if (state.tableRows && state.tableRows.length > 0) {
+                document.getElementById('tableBody').innerHTML = state.tableRows.map(createRowHTML).join('');
+            }
+            calculate();
+        }
+
+        let isProgrammaticChange = false;
+
+        function saveState() {
+            if (isProgrammaticChange) return;
+            localStorage.setItem('rfsoc_arch_state', JSON.stringify(buildStateObject()));
+        }
+
+        function loadFromLocal() {
+            isProgrammaticChange = true;
+            const saved = localStorage.getItem('rfsoc_arch_state');
+            if (saved) {
+                try { restoreState(JSON.parse(saved)); } catch (e) { loadDefaultTable(); }
+            } else { loadDefaultTable(); }
+            isProgrammaticChange = false;
+            calculate();
+        }
+
+        function loadDefaultTable() {
+            const defaultData = JSON.parse(document.getElementById('defaultTableData').textContent);
+            document.getElementById('tableBody').innerHTML = defaultData.map(createRowHTML).join('');
+        }
+
+        function resetData() {
+            if (confirm("האם אתה בטוח שברצונך למחוק את כל הנתונים השמורים ולחזור לברירת המחדל?")) {
+                localStorage.removeItem('rfsoc_arch_state');
+                location.reload();
+            }
+        }
+
+        function exportJSON() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(buildStateObject(), null, 2));
+            const a = document.createElement('a');
+            a.setAttribute("href", dataStr);
+            a.setAttribute("download", `rf_architecture_${new Date().toISOString().slice(0,10)}.json`);
+            document.body.appendChild(a); a.click(); a.remove();
+        }
+
+        function importJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const state = JSON.parse(e.target.result);
+                    isProgrammaticChange = true;
+                    restoreState(state);
+                    isProgrammaticChange = false;
+                    saveState();
+                    alert("הנתונים נטענו בהצלחה!");
+                } catch (err) { alert("שגיאה בטעינת הקובץ: ודא שמדובר בקובץ JSON תקין."); }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        window.onload = loadFromLocal;
+    </script>
+</body>
+</html>

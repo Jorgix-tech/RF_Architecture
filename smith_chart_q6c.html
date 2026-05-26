@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>דיאגרמת סמית' – שאלה 6ג</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #1a1a2e; font-family: Arial, sans-serif; color: #e0e0e0; padding: 20px; }
+h1 { text-align: center; color: #4fc3f7; font-size: 1.4em; margin-bottom: 6px; }
+.subtitle { text-align: center; color: #90caf9; font-size: 0.95em; margin-bottom: 16px; }
+.layout { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+canvas { border-radius: 50%; box-shadow: 0 0 40px rgba(79,195,247,0.3); }
+.panel { background: #16213e; border-radius: 12px; padding: 18px; min-width: 280px; max-width: 320px; }
+.panel h2 { color: #4fc3f7; font-size: 1em; margin-bottom: 12px; border-bottom: 1px solid #2d4a6e; padding-bottom: 6px; }
+.step { background: #0f3460; border-radius: 8px; padding: 12px; margin-bottom: 10px; border-left: 4px solid; }
+.step.s0 { border-color: #ff6b6b; }
+.step.s1 { border-color: #ffd166; }
+.step.s2 { border-color: #06d6a0; }
+.step.s3 { border-color: #4fc3f7; }
+.step-title { font-weight: bold; font-size: 0.9em; margin-bottom: 4px; }
+.step-val { font-family: 'Courier New', monospace; font-size: 0.85em; color: #b0d4f1; }
+.step-desc { font-size: 0.8em; color: #a0b4c8; margin-top: 4px; }
+.legend-item { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: 0.82em; }
+.dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+.line-sample { width: 30px; height: 3px; flex-shrink: 0; border-radius: 2px; }
+.formula { background: #0a1628; border-radius: 6px; padding: 8px 10px; margin: 6px 0; font-family: monospace; font-size: 0.82em; color: #90e0ef; }
+</style>
+</head>
+<body>
+<h1>דיאגרמת סמית׳ – שאלה 6ג: תיאום PA ↔ אנטנה PIFA</h1>
+<div class="subtitle">f = 1.5 GHz &nbsp;|&nbsp; Z₀ = 50 Ω &nbsp;|&nbsp; Z<sub>PA</sub> = 5+j25 Ω &nbsp;|&nbsp; Z<sub>ANT</sub> = 70+j100 Ω</div>
+<div class="layout">
+  <canvas id="smith" width="580" height="580"></canvas>
+  <div>
+    <div class="panel">
+      <h2>📍 נקודות מרכזיות</h2>
+      <div class="step s0">
+        <div class="step-title" style="color:#ff6b6b">⚑ נקודת START – אנטנה (LOAD)</div>
+        <div class="step-val">Z_ANT = 70 + j100 Ω</div>
+        <div class="step-val">z_norm = 1.4 + j2.0</div>
+        <div class="step-desc">נרמול ל-Z₀=50Ω. נמצאת באזור ימני-עליון (R גדול, X אינדוקטיבי גדול)</div>
+      </div>
+      <div class="step s3">
+        <div class="step-title" style="color:#4fc3f7">🎯 נקודת TARGET – מגבר (GENERATOR)</div>
+        <div class="step-val">Z_PA = 5 + j25 Ω</div>
+        <div class="step-val">z_norm = 0.1 + j0.5</div>
+        <div class="step-desc">נמצאת שמאלית-עליון (R קטן, X קטן-בינוני)</div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:14px">
+      <h2>🔧 צעדי התיאום</h2>
+      <div class="step s1">
+        <div class="step-title" style="color:#ffd166">צעד 1 – קבל סדרתי (C_series)</div>
+        <div class="step-val">C = 2.12 pF</div>
+        <div class="step-val">X_C = −1/(2πfC) = −50.1 Ω</div>
+        <div class="step-val">x_C_norm = −1.0</div>
+        <div class="step-desc">⟶ זיז לאורך מעגל r=1.4 (קבוע) כלפי מטה (הורדת X)</div>
+        <div class="step-desc">מ- (1.4+j2.0) → (1.4+j1.0)</div>
+      </div>
+      <div class="step s2">
+        <div class="step-title" style="color:#06d6a0">צעד 2 – סליל מקביל (L_shunt)</div>
+        <div class="step-val">L = 3.5 nH</div>
+        <div class="step-val">X_L = 2πfL = 32.99 Ω</div>
+        <div class="step-val">b_L_norm = −1/(X_L_norm) = −1.52</div>
+        <div class="step-desc">⟶ זיז ב-admittance chart לאורך מעגל g=const כלפי מטה</div>
+        <div class="step-desc">מ- (1.4+j1.0) → (0.1+j0.5)</div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:14px">
+      <h2>📐 אימות חישובי</h2>
+      <div class="formula">Z₀ = 50 Ω, f = 1.5 GHz</div>
+      <div class="formula">X_C = 1/(2π·1.5G·2.12p) = 50.1 Ω<br>→ x_c = −50.1/50 = −1.002</div>
+      <div class="formula">X_L = 2π·1.5G·3.5n = 32.99 Ω<br>→ x_L = +32.99/50 = +0.66</div>
+      <div class="formula">הנחה: SRF(0603)=3GHz > 1.5GHz ✓<br>הנחה: SRF(0805)=1.4GHz < 1.5GHz ⚠️</div>
+
+      <div class="legend-item" style="margin-top:12px">
+        <div class="dot" style="background:#ff6b6b"></div><span>נקודת START (Z_ANT נורמלית)</span>
+      </div>
+      <div class="legend-item">
+        <div class="line-sample" style="background:#ffd166"></div><span>צעד 1: קבל סדרתי (r=const)</span>
+      </div>
+      <div class="legend-item">
+        <div class="dot" style="background:#ffd166; border: 2px solid #fff"></div><span>נקודת ביניים אחרי C_series</span>
+      </div>
+      <div class="legend-item">
+        <div class="line-sample" style="background:#06d6a0"></div><span>צעד 2: סליל מקביל (g=const)</span>
+      </div>
+      <div class="legend-item">
+        <div class="dot" style="background:#4fc3f7"></div><span>נקודת TARGET (Z_PA נורמלית)</span>
+      </div>
+      <div class="legend-item">
+        <div class="dot" style="background:#ffffff; width:10px; height:10px"></div><span>מרכז הדיאגרמה (z=1+j0)</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('smith');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const cx = W/2, cy = H/2, R = W/2 - 20;
+
+// ---- Smith Chart math helpers ----
+function zToGamma(r, x) {
+  // Γ = (z-1)/(z+1), z = r+jx (normalized)
+  const den = (r+1)*(r+1) + x*x;
+  return { re: ((r*r + x*x - 1)/den), im: (2*x/den) };
+}
+function gammaToXY(re, im) {
+  return { x: cx + re*R, y: cy - im*R };
+}
+function zToXY(r, x) {
+  const g = zToGamma(r, x);
+  return gammaToXY(g.re, g.im);
+}
+
+// ---- Draw background grid ----
+ctx.fillStyle = '#0d1b2a';
+ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2*Math.PI); ctx.fill();
+
+// Outer circle
+ctx.strokeStyle = '#2d4a6e'; ctx.lineWidth = 2;
+ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2*Math.PI); ctx.stroke();
+
+// Real axis
+ctx.strokeStyle = '#2d4a6e'; ctx.lineWidth = 1;
+ctx.beginPath(); ctx.moveTo(cx-R, cy); ctx.lineTo(cx+R, cy); ctx.stroke();
+
+// r-circles (constant resistance)
+const rVals = [0, 0.1, 0.2, 0.5, 1, 2, 5, 10];
+rVals.forEach(r => {
+  const rc = R/(1+r);
+  const xc = cx + R - rc;
+  ctx.strokeStyle = r === 1 ? '#3a6ea5' : '#1e3a5f';
+  ctx.lineWidth = r === 1 ? 1.5 : 0.8;
+  ctx.beginPath();
+  ctx.arc(xc, cy, rc, 0, 2*Math.PI);
+  ctx.stroke();
+});
+
+// x-circles (constant reactance) - upper and lower
+const xVals = [0.1, 0.2, 0.3, 0.5, 0.7, 1, 1.5, 2, 3, 5, 10];
+xVals.forEach(x => {
+  [x, -x].forEach(xi => {
+    const rc = R/Math.abs(xi);
+    const xc = cx + R;
+    const yc = cy - R/xi;
+    ctx.strokeStyle = '#1e3a5f';
+    ctx.lineWidth = 0.8;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx+R, cy, R, 0, 2*Math.PI); // clip to unit circle
+    ctx.clip();
+    ctx.beginPath();
+    ctx.arc(xc, yc, rc, 0, 2*Math.PI);
+    ctx.stroke();
+    ctx.restore();
+  });
+});
+
+// ---- Labels for r circles ----
+ctx.font = '10px Arial'; ctx.fillStyle = '#4a7fa5'; ctx.textAlign = 'center';
+[[0, R, 0], [0.1, 0.91*R, 0], [0.5, 0.67*R, 0], [1, 0.5*R, 0], [2, 0.33*R, 0]].forEach(([r, xoff, yoff]) => {
+  const p = zToXY(r, 0);
+  ctx.fillText(r.toString(), p.x - 14, cy - 4);
+});
+
+// ---- Highlight key r-circles for the problem ----
+// r = 1.4 (Z_ANT)
+[1.4, 0.1].forEach((r, i) => {
+  const rc = R/(1+r);
+  const xc = cx + R - rc;
+  ctx.strokeStyle = i === 0 ? 'rgba(255,107,107,0.4)' : 'rgba(79,195,247,0.4)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.arc(xc, cy, rc, 0, 2*Math.PI); ctx.stroke();
+  ctx.setLineDash([]);
+});
+
+// ---- KEY POINTS ----
+const zANT = { r: 1.4, x: 2.0 };   // normalized Z_ANT
+const zMID  = { r: 1.4, x: 1.0 };  // after C_series (approx)
+const zPA   = { r: 0.1, x: 0.5 };  // normalized Z_PA
+
+const pANT = zToXY(zANT.r, zANT.x);
+const pMID  = zToXY(zMID.r, zMID.x);
+const pPA   = zToXY(zPA.r, zPA.x);
+const pCenter = gammaToXY(0, 0);
+
+// ---- Step 1: arc along r=1.4 circle (constant R) from Z_ANT to mid point ----
+// The r=1.4 circle: center at (cx + R - R/2.4, cy) = (cx + R*(1-1/2.4), cy)
+{
+  const r = 1.4;
+  const rc = R/(1+r);
+  const xc = cx + R - rc;
+  const yc = cy;
+  // angles to pANT and pMID
+  const a1 = Math.atan2(cy - pANT.y, pANT.x - xc);
+  const a2 = Math.atan2(cy - pMID.y, pMID.x - xc);
+  // draw arc from a2 to a1 going counter-clockwise (decreasing x)
+  ctx.strokeStyle = '#ffd166';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(xc, yc, rc, -a1, -a2, false);
+  ctx.stroke();
+  // Arrow at pMID
+  const dx = pMID.x - pANT.x * 0.1 - pMID.x * 0.9;
+  const dy = pMID.y - pANT.y * 0.1 - pMID.y * 0.9;
+  drawArrow(ctx, pANT.x, pANT.y, pMID.x, pMID.y, '#ffd166');
+}
+
+// ---- Step 2: arc along g=const from mid (admittance side) to Z_PA ----
+// In admittance chart: y_MID = 1/z_MID
+// z_MID = 1.4 + j1.0 → y_MID = (1.4-j1.0)/(1.4²+1.0²) = (1.4-j1.0)/2.96 = 0.473 - j0.338
+// y_PA  = 1/(0.1+j0.5) = (0.1-j0.5)/(0.01+0.25) = (0.1-j0.5)/0.26 = 0.385 - j1.923
+// g = 0.473 (constant conductance circle on admittance chart)
+// On admittance Smith chart: g-circles same as r-circles but reflected through center
+// Admittance point on standard Smith = rotate Γ by 180°
+function yToGamma(g, b) {
+  // y = g+jb → z=1/y → Γ=(z-1)/(z+1) ... or just Γ_y = -Γ_z
+  const z = zFromY(g, b);
+  return zToGamma(z.r, z.x);
+}
+function zFromY(g, b) {
+  const den = g*g + b*b;
+  return { r: g/den, x: -b/den };
+}
+const yMID = { g: 0.473, b: -0.338 };
+const yPA  = { g: 0.385, b: -1.923 };
+
+// Draw arc on admittance chart (g=const = g_MID)
+{
+  const g = yMID.g;
+  // admittance arc on Smith = reflected version
+  // We'll just draw a curved line through several points
+  const pts = [];
+  const bStart = yMID.b;
+  const bEnd   = yPA.b;
+  const steps = 60;
+  for (let i = 0; i <= steps; i++) {
+    const b = bStart + (bEnd - bStart) * i / steps;
+    const z = zFromY(g, b);
+    pts.push(zToXY(z.r, z.x));
+  }
+  ctx.strokeStyle = '#06d6a0';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  pts.forEach(p => ctx.lineTo(p.x, p.y));
+  ctx.stroke();
+  // Arrow midpoint
+  const mid = pts[Math.floor(steps/2)];
+  const next = pts[Math.floor(steps/2)+2];
+  drawArrowAt(ctx, mid.x, mid.y, next.x - mid.x, next.y - mid.y, '#06d6a0');
+}
+
+// ---- Draw Points ----
+function drawPoint(p, color, label, lx, ly) {
+  ctx.beginPath(); ctx.arc(p.x, p.y, 8, 0, 2*Math.PI);
+  ctx.fillStyle = color; ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+  // Label
+  ctx.font = 'bold 11px Arial'; ctx.fillStyle = color; ctx.textAlign = 'left';
+  ctx.fillText(label, p.x + lx, p.y + ly);
+}
+
+drawPoint(pANT, '#ff6b6b', 'Z_ANT = 1.4+j2.0', 10, -12);
+drawPoint(pMID,  '#ffd166', 'אחרי C_series\n1.4+j1.0', 10, -8);
+drawPoint(pPA,  '#4fc3f7', 'Z_PA = 0.1+j0.5', 8, 14);
+
+// Center point
+ctx.beginPath(); ctx.arc(pCenter.x, pCenter.y, 5, 0, 2*Math.PI);
+ctx.fillStyle = '#fff'; ctx.fill();
+ctx.font = '10px Arial'; ctx.fillStyle = '#aaa'; ctx.textAlign = 'left';
+ctx.fillText('1+j0', pCenter.x+7, pCenter.y+4);
+
+// ---- Annotations ----
+// Step 1 label
+ctx.font = 'bold 12px Arial'; ctx.fillStyle = '#ffd166'; ctx.textAlign = 'right';
+ctx.fillText('① C_series = 2.12pF', pANT.x - 8, pANT.y + 40);
+ctx.font = '10px Arial'; ctx.fillStyle = '#c8a800';
+ctx.fillText('r = const = 1.4', pANT.x - 8, pANT.y + 55);
+
+// Step 2 label
+ctx.font = 'bold 12px Arial'; ctx.fillStyle = '#06d6a0'; ctx.textAlign = 'right';
+const midX = (pMID.x + pPA.x)/2;
+const midY = (pMID.y + pPA.y)/2;
+ctx.fillText('② L_shunt = 3.5nH', midX - 10, midY - 14);
+ctx.font = '10px Arial'; ctx.fillStyle = '#047a52';
+ctx.fillText('g = const ≈ 0.47', midX - 10, midY);
+
+// Title bar
+ctx.fillStyle = 'rgba(0,0,0,0.45)';
+ctx.fillRect(cx-R, cy+R-32, 2*R, 32);
+ctx.font = 'bold 13px Arial'; ctx.fillStyle = '#4fc3f7'; ctx.textAlign = 'center';
+ctx.fillText('Z_ANT → (C_series טורי) → (L_shunt מקביל) → Z_PA', cx, cy+R-12);
+
+// ---- Helper functions ----
+function drawArrow(ctx, x1, y1, x2, y2, color) {
+  const angle = Math.atan2(y2-y1, x2-x1);
+  const len = 12;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - len*Math.cos(angle-0.4), y2 - len*Math.sin(angle-0.4));
+  ctx.lineTo(x2 - len*Math.cos(angle+0.4), y2 - len*Math.sin(angle+0.4));
+  ctx.closePath(); ctx.fill();
+}
+function drawArrowAt(ctx, x, y, dx, dy, color) {
+  const angle = Math.atan2(dy, dx);
+  const len = 12;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x + dx*0.1, y + dy*0.1);
+  ctx.lineTo(x + dx*0.1 - len*Math.cos(angle-0.4), y + dy*0.1 - len*Math.sin(angle-0.4));
+  ctx.lineTo(x + dx*0.1 - len*Math.cos(angle+0.4), y + dy*0.1 - len*Math.sin(angle+0.4));
+  ctx.closePath(); ctx.fill();
+}
+
+</script>
+</body>
+</html>

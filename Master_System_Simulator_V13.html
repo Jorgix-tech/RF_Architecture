@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Master System Simulator: MAC to PHY to RF (V13 - Theme + CSV)</title>
+    
+    <script>
+        window.onerror = function(message, source, lineno, colno, error) {
+            const root = document.getElementById('root');
+            const errorDiv = document.createElement('div');
+            errorDiv.innerHTML = `<div style="direction:ltr; background:#450a0a; color:#fca5a5; padding:20px; border:2px solid #ef4444; border-radius:8px; margin:20px; font-family:monospace; z-index:9999; position:fixed; top:0; left:0; right:0; box-shadow: 0 10px 25px rgba(0,0,0,0.8);"><h2>🛑 JavaScript Error</h2>${message}<br>${source}:${lineno}</div>`;
+            document.body.prepend(errorDiv);
+        };
+    </script>
+
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+    <script src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="xlsx.full.min.js"></script>
+
+    <style>
+        /* ===== THEME VARIABLES ===== */
+        :root {
+            --bg-body: #020617;
+            --bg-card: #0f172a;
+            --bg-card-alt: #1e293b;
+            --bg-input: #1e293b;
+            --bg-hover: #334155;
+            --border-card: #1e293b;
+            --border-input: #334155;
+            --border-focus: #3b82f6;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --grid-line: rgba(30, 41, 59, 0.8);
+            --svg-bg: #000000;
+            --shadow-card: rgba(0,0,0,0.5);
+            --shadow-glow: rgba(0,0,0,0.8);
+            --step-bg: rgba(0,0,0,0.3);
+            --idle-fill: #1e293b;
+        }
+
+        [data-theme="light"] {
+            --bg-body: #f1f5f9;
+            --bg-card: #ffffff;
+            --bg-card-alt: #f8fafc;
+            --bg-input: #f1f5f9;
+            --bg-hover: #e2e8f0;
+            --border-card: #e2e8f0;
+            --border-input: #cbd5e1;
+            --border-focus: #3b82f6;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #94a3b8;
+            --grid-line: rgba(203, 213, 225, 0.6);
+            --svg-bg: #f8fafc;
+            --shadow-card: rgba(0,0,0,0.08);
+            --shadow-glow: rgba(0,0,0,0.12);
+            --step-bg: rgba(0,0,0,0.04);
+            --idle-fill: #e2e8f0;
+        }
+
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background-color: var(--bg-body); 
+            color: var(--text-primary); 
+            padding: 20px; 
+            transition: background-color 0.3s, color 0.3s;
+        }
+        .dashboard { max-width: 1550px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+        .card { 
+            background: var(--bg-card); 
+            border-radius: 12px; 
+            padding: 20px; 
+            box-shadow: 0 10px 25px var(--shadow-card); 
+            border: 1px solid var(--border-card); 
+            height: 100%; 
+            display: flex; 
+            flex-direction: column; 
+            transition: background-color 0.3s, border-color 0.3s, box-shadow 0.3s;
+        }
+        
+        input[type=range] { width: 100%; accent-color: #3b82f6; cursor: pointer; margin-top: 5px; }
+        input[type=number] { 
+            background: var(--bg-input); 
+            border: 1px solid var(--border-input); 
+            color: var(--text-primary); 
+            border-radius: 4px; 
+            padding: 2px 6px; 
+            font-family: monospace; 
+            text-align: center; 
+            width: 80px; 
+            outline: none; 
+            transition: border-color 0.2s, background-color 0.3s, color 0.3s;
+        }
+        input[type=number]:focus { border-color: var(--border-focus); box-shadow: 0 0 0 2px rgba(59,130,246,0.3); }
+        select { 
+            background: var(--bg-input); 
+            border: 1px solid var(--border-input); 
+            color: var(--text-primary); 
+            border-radius: 4px; 
+            padding: 4px; 
+            width: 100%; 
+            outline: none;
+            transition: background-color 0.3s, border-color 0.3s, color 0.3s;
+        }
+        
+        .math-font { font-family: 'Courier New', Courier, monospace; font-weight: bold; direction: ltr; display: inline-block; }
+        .ltr-text { direction: ltr; unicode-bidi: isolate; }
+        
+        .step-box { 
+            background: var(--step-bg); 
+            padding: 10px; 
+            border-radius: 8px; 
+            margin-bottom: 8px; 
+            border-right: 4px solid transparent; 
+            font-size: 13px;
+            transition: background-color 0.3s;
+        }
+        .step-box.blue { border-right-color: #3b82f6; }
+        .step-box.orange { border-right-color: #f59e0b; }
+        
+        .svg-grid { 
+            background-color: var(--svg-bg); 
+            background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px); 
+            border: 1px solid var(--border-input); 
+            border-radius: 8px; 
+            box-shadow: inset 0 0 20px var(--shadow-card); 
+            transition: background-color 0.3s, border-color 0.3s;
+        }
+
+        /* Theme Toggle Button */
+        .theme-toggle {
+            position: relative;
+            width: 56px;
+            height: 28px;
+            border-radius: 14px;
+            background: #334155;
+            border: 2px solid #475569;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            padding: 0 4px;
+        }
+        [data-theme="light"] .theme-toggle {
+            background: #bfdbfe;
+            border-color: #93c5fd;
+        }
+        .theme-toggle .toggle-knob {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #fbbf24;
+            transition: transform 0.3s, background 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+        }
+        [data-theme="light"] .theme-toggle .toggle-knob {
+            transform: translateX(26px);
+            background: #f59e0b;
+        }
+
+        /* Light theme overrides for specific dark classes used inline */
+        [data-theme="light"] .bg-slate-900 { background-color: #f1f5f9 !important; }
+        [data-theme="light"] .bg-slate-800 { background-color: #f8fafc !important; }
+        [data-theme="light"] .bg-slate-800\/50 { background-color: rgba(248,250,252,0.5) !important; }
+        [data-theme="light"] .border-slate-700 { border-color: #e2e8f0 !important; }
+        [data-theme="light"] .border-slate-600 { border-color: #cbd5e1 !important; }
+        [data-theme="light"] .border-slate-500 { border-color: #cbd5e1 !important; }
+        [data-theme="light"] .text-slate-300 { color: #475569 !important; }
+        [data-theme="light"] .text-slate-400 { color: #64748b !important; }
+        [data-theme="light"] .text-slate-500 { color: #94a3b8 !important; }
+        [data-theme="light"] .text-white { color: #0f172a !important; }
+        [data-theme="light"] .bg-slate-900\/80 { background-color: rgba(241,245,249,0.8) !important; }
+        [data-theme="light"] .bg-red-950\/80 { background-color: rgba(254,226,226,0.8) !important; }
+        [data-theme="light"] .bg-cyan-950\/40 { background-color: rgba(207,250,254,0.4) !important; }
+        [data-theme="light"] .border-cyan-800\/50 { border-color: rgba(21,94,117,0.3) !important; }
+        [data-theme="light"] .bg-emerald-950\/40 { background-color: rgba(209,250,229,0.4) !important; }
+        [data-theme="light"] .border-emerald-900\/50 { border-color: rgba(6,78,59,0.2) !important; }
+        [data-theme="light"] .bg-emerald-900\/80 { background-color: rgba(209,250,229,0.8) !important; }
+        [data-theme="light"] .bg-red-900\/80 { background-color: rgba(254,226,226,0.8) !important; }
+        [data-theme="light"] .bg-blue-900 { background-color: #dbeafe !important; }
+        [data-theme="light"] .border-blue-500 { border-color: #3b82f6 !important; }
+        [data-theme="light"] .border-cyan-900 { border-color: #a5f3fc !important; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+        const { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell, LabelList } = Recharts;
+
+        // --- Smart Input Component ---
+        const SmartNumberInput = ({ value, setter, min, max, step, colorClass }) => {
+            const [localVal, setLocalVal] = useState(value);
+
+            useEffect(() => {
+                setLocalVal(value);
+            }, [value]);
+
+            const commitChange = () => {
+                let v = parseFloat(localVal);
+                if (isNaN(v)) {
+                    setLocalVal(value);
+                } else {
+                    let clamped = Math.min(Math.max(v, min), max);
+                    setter(clamped);
+                    setLocalVal(clamped);
+                }
+            };
+
+            return (
+                <input 
+                    type="number" min={min} max={max} step={step} 
+                    value={localVal} 
+                    onChange={(e) => setLocalVal(e.target.value)}
+                    onBlur={commitChange}
+                    onKeyDown={(e) => e.key === 'Enter' && commitChange()}
+                />
+            );
+        };
+
+        // --- Reusable Slider+SmartInput Component ---
+        const SliderInput = ({ label, value, setter, min, max, step, unit, colorClass = "text-blue-400" }) => (
+            <div className="mb-3">
+                <label className="flex justify-between items-center text-xs text-slate-300 mb-1">
+                    <span>{label}</span>
+                    <div className="flex items-center gap-1">
+                        <SmartNumberInput value={value} setter={setter} min={min} max={max} step={step} colorClass={colorClass} />
+                        <span className={`font-bold ${colorClass}`}>{unit}</span>
+                    </div>
+                </label>
+                <input type="range" min={min} max={max} step={step} value={value} onChange={e => setter(Number(e.target.value))} />
+            </div>
+        );
+
+        // --- Theme Toggle Component ---
+        const ThemeToggle = ({ theme, setTheme }) => {
+            const toggle = () => {
+                const next = theme === 'dark' ? 'light' : 'dark';
+                setTheme(next);
+                document.documentElement.setAttribute('data-theme', next);
+            };
+
+            return (
+                <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-400">{theme === 'dark' ? '🌙' : '☀️'}</span>
+                    <div className="theme-toggle" onClick={toggle} title={theme === 'dark' ? 'Switch to Day Mode' : 'Switch to Night Mode'}>
+                        <div className="toggle-knob">
+                            {theme === 'dark' ? '🌙' : '☀️'}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const MasterSimulator = () => {
+            // --- THEME STATE ---
+            const [theme, setTheme] = useState('dark');
+
+            // --- 1. MAC / NETWORK STATE ---
+            const [nodes, setNodes] = useState(1);
+            const [frameMs, setFrameMs] = useState(2500);
+            const [droneRxMs, setDroneRxMs] = useState(1000.0);
+            const [droneTxMs, setDroneTxMs] = useState(1000.0); 
+            const [guardMs, setGuardMs] = useState(2.0); 
+            
+            // --- 2. PHY / MODEM STATE ---
+            const [netDataRateKbps, setNetDataRateKbps] = useState(1000); 
+            const [mod, setMod] = useState(4); 
+            const [fec, setFec] = useState(0.5); 
+            const [ebn0Req, setEbn0Req] = useState(5.0);
+            const [alpha, setAlpha] = useState(0.25);
+            
+            // --- 3. RF / LINK STATE ---
+            const [freqMHz, setFreqMHz] = useState(4000); 
+            const [rangeKm, setRangeKm] = useState(600); 
+            const [txPowerDbm, setTxPowerDbm] = useState(30); 
+            const [txGainDbi, setTxGainDbi] = useState(40.0); 
+            const [rxGainDbi, setRxGainDbi] = useState(40.0); 
+            const [miscLossDb, setMiscLossDb] = useState(2.0); 
+            const [polLossDb, setPolLossDb] = useState(0.0);
+            const [additionalLossDb, setAdditionalLossDb] = useState(0.0);
+            const [nf, setNf] = useState(3.0);
+            const [implLoss, setImplLoss] = useState(2.0); 
+
+            const fileInputRef = useRef(null);
+
+            // --- Save State to JSON File ---
+            const saveStateToFile = () => {
+                const stateObj = { 
+                    nodes, frameMs, droneRxMs, droneTxMs, guardMs, 
+                    netDataRateKbps, mod, fec, ebn0Req, alpha, 
+                    freqMHz, rangeKm, txPowerDbm, txGainDbi, rxGainDbi, miscLossDb, polLossDb, additionalLossDb, nf, implLoss 
+                };
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(stateObj, null, 2));
+                const downloadAnchorNode = document.createElement('a');
+                downloadAnchorNode.setAttribute("href", dataStr);
+                downloadAnchorNode.setAttribute("download", `Tactical_RF_Config_${rangeKm}km.json`);
+                document.body.appendChild(downloadAnchorNode); 
+                downloadAnchorNode.click();
+                downloadAnchorNode.remove();
+            };
+
+            // --- Load State from JSON File ---
+            const loadStateFromFile = (event) => {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const s = JSON.parse(e.target.result);
+                        if(s.nodes !== undefined) setNodes(s.nodes);
+                        if(s.frameMs !== undefined) setFrameMs(s.frameMs);
+                        if(s.droneRxMs !== undefined) setDroneRxMs(s.droneRxMs);
+                        if(s.droneTxMs !== undefined) setDroneTxMs(s.droneTxMs);
+                        if(s.guardMs !== undefined) setGuardMs(s.guardMs);
+                        if(s.netDataRateKbps !== undefined) setNetDataRateKbps(s.netDataRateKbps);
+                        if(s.mod !== undefined) setMod(s.mod);
+                        if(s.fec !== undefined) setFec(s.fec);
+                        if(s.ebn0Req !== undefined) setEbn0Req(s.ebn0Req);
+                        if(s.alpha !== undefined) setAlpha(s.alpha);
+                        if(s.freqMHz !== undefined) setFreqMHz(s.freqMHz);
+                        if(s.rangeKm !== undefined) setRangeKm(s.rangeKm);
+                        if(s.txPowerDbm !== undefined) setTxPowerDbm(s.txPowerDbm);
+                        if(s.txGainDbi !== undefined) setTxGainDbi(s.txGainDbi);
+                        if(s.rxGainDbi !== undefined) setRxGainDbi(s.rxGainDbi);
+                        if(s.miscLossDb !== undefined) setMiscLossDb(s.miscLossDb);
+                        if(s.polLossDb !== undefined) setPolLossDb(s.polLossDb);
+                        if(s.additionalLossDb !== undefined) setAdditionalLossDb(s.additionalLossDb);
+                        if(s.nf !== undefined) setNf(s.nf);
+                        if(s.implLoss !== undefined) setImplLoss(s.implLoss);
+                    } catch (err) {
+                        alert("Error reading file. Please ensure it is a valid JSON config exported from this tool.");
+                    }
+                };
+                reader.readAsText(file);
+                event.target.value = null;
+            };
+
+            // ==========================================
+            // PHYSICS & MATH ENGINE
+            // ==========================================
+
+            const totalSlotMs = droneRxMs + guardMs + droneTxMs + guardMs; 
+            const totalActiveMs = nodes * totalSlotMs;
+            const isMacValid = totalActiveMs <= frameMs;
+
+            const droneTxDutyCycle = droneTxMs / frameMs; 
+            
+            const bitsPerFrame = (netDataRateKbps * 1000) * (frameMs / 1000); 
+            const bytesPerBurst = bitsPerFrame / 8; 
+            const actualSlotSec = Math.max(0.0001, droneTxMs / 1000); 
+            const burstRawBps = bitsPerFrame / actualSlotSec;
+            const burstRawMbps = burstRawBps / 1000000;
+
+            const bitsPerSymbol = Math.log2(mod);
+            const spectralEfficiency = bitsPerSymbol * fec;
+            
+            const symbolRateHz = burstRawBps / spectralEfficiency;
+            const infoRateMsps = symbolRateHz / 1000000;
+            const rfBwMhz = infoRateMsps * (1 + alpha);
+            
+            const kT = -174;
+            const n0 = kT + nf;
+            const logRb = 10 * Math.log10(burstRawBps);
+            const pinDigital = n0 + logRb + ebn0Req + implLoss;
+
+            const kTB = kT + 10 * Math.log10(symbolRateHz);
+            const noiseFloorAnalog = kTB + nf;
+            const snrReqDb = ebn0Req + 10 * Math.log10(spectralEfficiency);
+            const pinAnalog = noiseFloorAnalog + snrReqDb + implLoss;
+
+            const fspl = 20 * Math.log10(rangeKm) + 20 * Math.log10(freqMHz) + 32.44;
+            const eirp = txPowerDbm + txGainDbi;
+            const totalPathLossDb = miscLossDb + polLossDb + additionalLossDb;
+            const rxSignalDbm = eirp - fspl + rxGainDbi - totalPathLossDb; 
+            
+            const linkMargin = rxSignalDbm - pinDigital;
+            const isLinkAlive = linkMargin >= 0;
+
+            // --- Export to XLSX with LIVE Excel Formulas ---
+            const exportToXLSX = () => {
+                if (typeof XLSX === 'undefined') {
+                    alert("SheetJS (xlsx.full.min.js) not loaded.\nPlace the file in the same folder as this HTML.\nDownload from: https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js");
+                    return;
+                }
+
+                // =====================================================
+                // STRUCTURE: Column A = Parameter, B = Value, C = Units, D = Formula / Notes
+                // Rows with editable inputs get blue font. Formulas are standard black.
+                // Row numbers below are 1-indexed (Excel style).
+                // =====================================================
+
+                const rows = [
+                    // Row 1: Header
+                    ["Parameter", "Value", "Units", "Formula / Notes"],
+                    // Row 2: blank
+                    [],
+                    // === INPUTS SECTION (user-editable) ===
+                    // Row 3
+                    ["=== INPUTS (Editable) ===", "", "", "Change blue values to recalculate"],
+                    // Row 4
+                    ["Net Data Rate (R_net)", netDataRateKbps, "kbps", "Mission requirement"],
+                    // Row 5
+                    ["Maximum Range (d)", rangeKm, "km", ""],
+                    // Row 6
+                    ["Carrier Frequency (f)", freqMHz, "MHz", ""],
+                    // Row 7
+                    ["Frame Duration (T_frame)", frameMs, "ms", "TDMA frame"],
+                    // Row 8
+                    ["Drone TX Slot (T_tx)", droneTxMs, "ms", "Burst window"],
+                    // Row 9
+                    ["Drone RX Slot (T_rx)", droneRxMs, "ms", ""],
+                    // Row 10
+                    ["Guard Interval (T_guard)", guardMs, "ms", ""],
+                    // Row 11
+                    ["Nodes (N)", nodes, "", ""],
+                    // Row 12
+                    ["Modulation Order (M)", mod, "QAM", `${Math.log2(mod)} bit/sym`],
+                    // Row 13
+                    ["FEC Code Rate (r)", fec, "Ratio", ""],
+                    // Row 14
+                    ["Roll-off Factor (alpha)", alpha, "", "RRC filter"],
+                    // Row 15
+                    ["Required Eb/N0", ebn0Req, "dB", "Modem threshold"],
+                    // Row 16
+                    ["TX Power (P_tx)", txPowerDbm, "dBm", "PA output"],
+                    // Row 17
+                    ["TX Antenna Gain (G_tx)", txGainDbi, "dBi", ""],
+                    // Row 18
+                    ["RX Antenna Gain (G_rx)", rxGainDbi, "dBi", ""],
+                    // Row 19
+                    ["Misc Losses (L_misc)", miscLossDb, "dB", "Cables, connectors, radome"],
+                    // Row 20
+                    ["Polarization Loss (L_pol)", polLossDb, "dB", "Cross-pol, axial ratio mismatch"],
+                    // Row 21
+                    ["Additional Losses (L_add)", additionalLossDb, "dB", "Rain, atmospheric, body blockage"],
+                    // Row 22
+                    ["Receiver NF", nf, "dB", ""],
+                    // Row 23
+                    ["Implementation Loss (L_impl)", implLoss, "dB", "EVM, phase noise"],
+                    // Row 24: blank
+                    [],
+                    // === CALCULATED SECTION (formulas) ===
+                    // Row 25
+                    ["=== CALCULATED (Live Formulas) ===", "", "", ""],
+                    // Row 26: Bits per frame = R_net(kbps)*1000 * T_frame(ms)/1000
+                    ["Bits per Frame (N_b)", {f: "B4*1000*(B7/1000)"}, "bits", "R_net * T_frame"],
+                    // Row 27: Burst Rate = N_b / (T_tx in seconds)
+                    ["Burst Air Rate (R_burst)", {f: "B26/(B8/1000)/1000000"}, "Mbps", "N_b / T_tx"],
+                    // Row 28: FIFO Buffer = N_b / 8 / 1024
+                    ["FIFO Buffer Size", {f: "B26/8/1024"}, "KB", "N_b / 8"],
+                    // Row 29: Bits per symbol = LOG2(M)
+                    ["Bits per Symbol", {f: "LOG(B12,2)"}, "bit/sym", "log2(M)"],
+                    // Row 30: Spectral Efficiency = bits_per_sym * FEC
+                    ["Spectral Efficiency (eta)", {f: "B29*B13"}, "bps/Hz", "log2(M) * r"],
+                    // Row 31: Symbol Rate = Burst_bps / eta
+                    ["Symbol Rate (R_s)", {f: "(B26/(B8/1000))/B30/1000000"}, "Msps", "R_burst / eta"],
+                    // Row 32: RF Bandwidth = R_s * (1+alpha)
+                    ["RF Bandwidth (BW_rf)", {f: "B31*(1+B14)"}, "MHz", "R_s * (1 + alpha)"],
+                    // Row 33: TX Duty Cycle
+                    ["TX Duty Cycle", {f: "B8/B7*100"}, "%", "T_tx / T_frame"],
+                    // Row 34: Total Active Time
+                    ["Total Active Time", {f: "B11*(B9+B10+B8+B10)"}, "ms", "N * (RX+Guard+TX+Guard)"],
+                    // Row 35: blank
+                    [],
+                    // === LINK BUDGET WITH FORMULAS ===
+                    // Row 36
+                    ["=== LINK BUDGET (Formulas) ===", "", "", ""],
+                    // Row 37: EIRP = Ptx + Gtx
+                    ["EIRP", {f: "B16+B17"}, "dBm", "P_tx + G_tx"],
+                    // Row 38: FSPL = -(20log(d) + 20log(f) + 32.44)
+                    ["FSPL (Friis)", {f: "-(20*LOG10(B5)+20*LOG10(B6)+32.44)"}, "dB", "-(20log(d_km) + 20log(f_MHz) + 32.44)"],
+                    // Row 39: Total Losses = -(Misc + Pol + Additional)
+                    ["Total Path Losses", {f: "-(B19+B20+B21)"}, "dB", "-(L_misc + L_pol + L_add)"],
+                    // Row 40: breakdown: Misc
+                    ["  Misc Losses", {f: "-B19"}, "dB", "Cables, connectors, radome"],
+                    // Row 41: breakdown: Polarization
+                    ["  Polarization Loss", {f: "-B20"}, "dB", "Cross-pol mismatch"],
+                    // Row 42: breakdown: Additional
+                    ["  Additional Losses", {f: "-B21"}, "dB", "Rain, atmospheric, etc."],
+                    // Row 43: RX Signal = EIRP + FSPL + G_rx + TotalLosses
+                    ["Received Power (P_rx)", {f: "B37+B38+B18+B39"}, "dBm", "EIRP + FSPL + G_rx + TotalLosses"],
+                    // Row 44: blank
+                    [],
+                    // === SENSITIVITY (Digital Baseband approach) ===
+                    // Row 45
+                    ["=== SENSITIVITY (Digital) ===", "", "", "Pin = N0 + 10log(Rb) + Eb/N0 + L_impl"],
+                    // Row 46: N0 = kT + NF = -174 + NF
+                    ["Noise Density (N0)", {f: "-174+B22"}, "dBm/Hz", "-174 + NF"],
+                    // Row 47: 10*log10(R_burst_bps)
+                    ["10log(R_burst)", {f: "10*LOG10(B26/(B8/1000))"}, "dB-Hz", "10*log10(R_burst_bps)"],
+                    // Row 48: Sensitivity = N0 + 10log(Rb) + EbN0 + Limpl
+                    ["Receiver Sensitivity (Pin)", {f: "B46+B47+B15+B23"}, "dBm", "N0 + 10log(Rb) + Eb/N0 + L_impl"],
+                    // Row 49: blank
+                    [],
+                    // === SENSITIVITY (Analog RF approach) ===
+                    // Row 50
+                    ["=== SENSITIVITY (Analog RF) ===", "", "", "Pin = kTB + NF + SNR_req + L_impl"],
+                    // Row 51: kTB = -174 + 10log(Rs_Hz) 
+                    ["kTB (Noise Floor)", {f: "-174+10*LOG10(B31*1000000)"}, "dBm", "-174 + 10log(R_s)"],
+                    // Row 52: Analog noise floor = kTB + NF
+                    ["Analog Noise Floor", {f: "B51+B22"}, "dBm", "kTB + NF"],
+                    // Row 53: SNR_req = EbN0 + 10log(eta)
+                    ["Required SNR", {f: "B15+10*LOG10(B30)"}, "dB", "Eb/N0 + 10log(eta)"],
+                    // Row 54: Analog Pin = NoiseFloor + SNR + Limpl
+                    ["Sensitivity (Analog Pin)", {f: "B52+B53+B23"}, "dBm", "Noise Floor + SNR_req + L_impl"],
+                    // Row 55: blank
+                    [],
+                    // === FINAL RESULT ===
+                    // Row 56
+                    ["=== FINAL RESULT ===", "", "", ""],
+                    // Row 57: Fade Margin = Prx - Pin(digital)
+                    ["Fade Margin", {f: "B43-B48"}, "dB", "P_rx - Pin"],
+                    // Row 58: PASS/FAIL
+                    ["Link Status", {f: 'IF(B57>=0,"PASS","FAIL")'}, "", ""],
+                ];
+
+                const wb = XLSX.utils.book_new();
+                const ws = XLSX.utils.aoa_to_sheet(rows);
+
+                // Column widths
+                ws['!cols'] = [
+                    { wch: 36 },
+                    { wch: 16 },
+                    { wch: 10 },
+                    { wch: 44 },
+                ];
+
+                // Force LTR direction on the sheet
+                ws['!views'] = [{ RTL: false }];
+
+                XLSX.utils.book_append_sheet(wb, ws, "Link Budget");
+                XLSX.writeFile(wb, `Tactical_LinkBudget_${rangeKm}km.xlsx`);
+            };
+
+            const formatBytes = (bytes) => {
+                if (bytes < 1024) return `${Math.round(bytes)} B`;
+                if (bytes < 1048576) return `${(bytes / 1024).toFixed(2)} KB`;
+                return `${(bytes / 1048576).toFixed(2)} MB`;
+            };
+
+            return (
+                <div className="dashboard pb-20">
+                    
+                    {/* Hidden File Input for Loading JSON */}
+                    <input 
+                        type="file" 
+                        accept=".json" 
+                        ref={fileInputRef} 
+                        style={{ display: 'none' }} 
+                        onChange={loadStateFromFile} 
+                    />
+
+                    {/* TOP CONTROL BAR */}
+                    <div className="bg-slate-900 border border-slate-700 p-4 rounded-xl flex flex-wrap justify-between items-center gap-4 shadow-xl sticky top-4 z-50" style={{background: 'var(--bg-card)', borderColor: 'var(--border-card)'}}>
+                        <div className="font-bold flex items-center gap-3">
+                            <span className="bg-blue-600 px-2 py-1 rounded text-xs uppercase tracking-wider text-white">V13</span>
+                            <span>ניהול תצורת מערכת</span>
+                            <ThemeToggle theme={theme} setTheme={setTheme} />
+                        </div>
+                        <div className="flex gap-3 flex-wrap">
+                            <button onClick={() => fileInputRef.current.click()} className="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg text-sm font-bold transition flex items-center gap-2 border border-slate-500">
+                                📂 טען תצורה (.json)
+                            </button>
+                            <button onClick={saveStateToFile} className="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-bold transition flex items-center gap-2 border border-emerald-500">
+                                💾 שמור תצורה (.json)
+                            </button>
+                            <button onClick={exportToXLSX} className="bg-blue-700 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-bold transition flex items-center gap-2 border border-blue-400">
+                                📊 Export XLSX (EN)
+                            </button>
+                        </div>
+                    </div>
+
+                    <header className="border-b border-slate-700 pb-4 flex flex-col md:flex-row justify-between items-end gap-4 mt-4">
+                        <div>
+                            <h1 className="text-3xl font-black">TDMA MAC ⇄ PHY ⇄ RF Link Budget</h1>
+                            <p className="text-slate-400 text-sm mt-1">מחשבון מערכתי התומך באקסטרים RF. כעת עם מצב יום/לילה וייצוא XLSX באנגלית (LTR).</p>
+                        </div>
+                        <div className={`px-6 py-3 rounded-lg border-2 font-black text-xl shadow-lg ${isLinkAlive && isMacValid ? 'bg-emerald-900/80 border-emerald-500 text-emerald-400' : 'bg-red-900/80 border-red-500 text-red-400'}`}>
+                            {!isMacValid ? 'MAC OVERFLOW (Too many nodes)' : (!isLinkAlive ? `LINK DROPPED (Margin: ${linkMargin.toFixed(1)}dB)` : `LINK OK (Margin: +${linkMargin.toFixed(1)}dB)`)}
+                        </div>
+                    </header>
+
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mt-6">
+                        
+                        {/* === LEFT COLUMN: CONTROLS === */}
+                        <div className="xl:col-span-4 flex flex-col gap-4">
+                            
+                            {/* 1. MAC Controls */}
+                            <div className="card border-t-4 border-cyan-500 p-4">
+                                <h2 className="text-sm font-bold text-cyan-400 mb-3 border-b border-slate-700 pb-1">1. הגדרות רשת וזמן (TDMA MAC)</h2>
+                                <SliderInput label="כלים באוויר (Nodes)" value={nodes} setter={setNodes} min={1} max={50} step={1} unit="" colorClass="text-cyan-400" />
+                                <SliderInput label="מסגרת כוללת (Frame)" value={frameMs} setter={setFrameMs} min={10} max={5000} step={10} unit="ms" colorClass="text-cyan-400" />
+                                <SliderInput label="חלון קליטת פקודות (Drone RX)" value={droneRxMs} setter={setDroneRxMs} min={0.5} max={2000} step={0.5} unit="ms" colorClass="text-emerald-400" />
+                                <SliderInput label="חלון שידור נתונים (Drone TX)" value={droneTxMs} setter={setDroneTxMs} min={1} max={2000} step={0.5} unit="ms" colorClass="text-red-400" />
+                                <SliderInput label="זמן משמר (Guard Band)" value={guardMs} setter={setGuardMs} min={0.1} max={10} step={0.1} unit="ms" colorClass="text-amber-500" />
+                                
+                                <div className="mt-2 text-xs text-slate-400 p-2 rounded border border-slate-700" style={{background: 'var(--bg-card-alt)'}}>
+                                    סך זמן פעיל ברשת: <span className={isMacValid ? "text-emerald-400" : "text-red-400 font-bold"}>{totalActiveMs.toFixed(1)} / {frameMs} ms</span><br/>
+                                    Drone TX Duty Cycle: <span className="font-bold" style={{color: 'var(--text-primary)'}}>{(droneTxDutyCycle*100).toFixed(2)}%</span>
+                                </div>
+                            </div>
+
+                            {/* 2. PHY Controls */}
+                            <div className="card border-t-4 border-purple-500 p-4">
+                                <h2 className="text-sm font-bold text-purple-400 mb-3 border-b border-slate-700 pb-1">2. הגדרות מודם (Digital PHY)</h2>
+                                <SliderInput label="קצב נתונים דרוש (Net Target)" value={netDataRateKbps} setter={setNetDataRateKbps} min={10} max={100000} step={10} unit="kbps" colorClass="text-purple-400" />
+                                
+                                <div className="grid grid-cols-2 gap-3 mb-3">
+                                    <div>
+                                        <label className="block text-xs text-slate-400 mb-1">אפנון (Modulation)</label>
+                                        <select value={mod} onChange={e=>setMod(Number(e.target.value))} className="text-xs">
+                                            <option value={2}>BPSK</option><option value={4}>QPSK</option>
+                                            <option value={16}>16-QAM</option><option value={64}>64-QAM</option>
+                                            <option value={256}>256-QAM</option><option value={1024}>1024-QAM</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs text-slate-400 mb-1">קידוד (FEC)</label>
+                                        <select value={fec} onChange={e=>setFec(Number(e.target.value))} className="text-xs">
+                                            <option value={0.25}>1/4</option><option value={0.333}>1/3</option><option value={0.5}>1/2</option>
+                                            <option value={0.666}>2/3</option><option value={0.75}>3/4</option><option value={0.833}>5/6</option>
+                                            <option value={0.875}>7/8</option><option value={0.9}>9/10</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <SliderInput label="סף פענוח מודם (Req. Eb/N0)" value={ebn0Req} setter={setEbn0Req} min={-5} max={30} step={0.5} unit="dB" colorClass="text-purple-400" />
+                            </div>
+
+                            {/* 3. RF Controls */}
+                            <div className="card border-t-4 border-emerald-500 p-4">
+                                <h2 className="text-sm font-bold text-emerald-400 mb-3 border-b border-slate-700 pb-1">3. סביבת RF (Link Budget Line-up)</h2>
+                                
+                                <div className="bg-emerald-950/40 p-2 rounded-lg border border-emerald-900/50 mb-3">
+                                    <SliderInput label="תדר עבודה נושא (Center Freq)" value={freqMHz} setter={setFreqMHz} min={100} max={10000} step={10} unit="MHz" colorClass="text-white" />
+                                </div>
+
+                                <SliderInput label="מרחק (Range)" value={rangeKm} setter={setRangeKm} min={1} max={1000} step={1} unit="km" colorClass="text-emerald-400" />
+                                
+                                <div className="grid grid-cols-2 gap-x-4 gap-y-3 mt-2">
+                                    <div className="col-span-2">
+                                        <SliderInput label="עוצמת שידור (TX Power)" value={txPowerDbm} setter={setTxPowerDbm} min={0} max={60} step={1} unit="dBm" colorClass="text-white" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] text-slate-400 mb-1">TX Ant Gain (dBi)</label>
+                                        <SmartNumberInput value={txGainDbi} setter={setTxGainDbi} min={-10} max={50} step={0.5} colorClass="text-emerald-400" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] text-slate-400 mb-1">RX Ant Gain (dBi)</label>
+                                        <SmartNumberInput value={rxGainDbi} setter={setRxGainDbi} min={-10} max={50} step={0.5} colorClass="text-emerald-400" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] text-slate-400 mb-1">Misc Losses (dB)</label>
+                                        <SmartNumberInput value={miscLossDb} setter={setMiscLossDb} min={0} max={20} step={0.5} colorClass="text-red-400" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] text-slate-400 mb-1">Polarization Loss (dB)</label>
+                                        <SmartNumberInput value={polLossDb} setter={setPolLossDb} min={0} max={20} step={0.5} colorClass="text-red-400" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] text-slate-400 mb-1">Additional Losses (dB)</label>
+                                        <SmartNumberInput value={additionalLossDb} setter={setAdditionalLossDb} min={0} max={30} step={0.5} colorClass="text-red-400" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] text-slate-400 mb-1">Impl. Loss - EVM (dB)</label>
+                                        <SmartNumberInput value={implLoss} setter={setImplLoss} min={0} max={10} step={0.5} colorClass="text-red-400" />
+                                    </div>
+                                    <div className="col-span-2 mt-1">
+                                        <label className="block text-[10px] text-slate-400 mb-1">Receiver NF (dB)</label>
+                                        <SmartNumberInput value={nf} setter={setNf} min={0.5} max={15} step={0.1} colorClass="text-emerald-400" />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* === RIGHT COLUMN: VISUALIZATIONS & MATH === */}
+                        <div className="xl:col-span-8 flex flex-col gap-4">
+                            
+                            {/* THE TDD AIR PENALTY */}
+                            <div className="p-6 rounded-xl shadow-lg relative" style={{background: theme === 'dark' ? 'linear-gradient(145deg, #1e293b, #0f172a)' : 'linear-gradient(145deg, #ffffff, #f1f5f9)', borderTop: '4px solid #ef4444'}}>
+                                <div className="absolute top-0 left-0 bg-red-600 text-white text-[10px] font-bold px-3 py-1 rounded-br-lg uppercase tracking-widest">TDD Burst Constraint</div>
+                                <h2 className="text-2xl font-black text-red-400 mb-3 pt-2">אילוץ ה-Burst: הלוגיקה של מפתח ה-FPGA</h2>
+                                <p className="text-slate-300 text-sm mb-6 leading-relaxed max-w-3xl">
+                                    כדי לספק ללקוח תקשורת נטו של <strong style={{color: 'var(--text-primary)'}}>{netDataRateKbps.toLocaleString()} kbps</strong>, ה-FPGA נאלץ לאגור את הנתונים ב-Buffer לאורך הפריים כולו ({frameMs}ms), 
+                                    ואז לשדר אותם לאוויר בחלון זמן צר של <strong>{droneTxMs}ms</strong>. 
+                                </p>
+                                
+                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-center items-center p-5 rounded-xl border border-slate-700" dir="ltr" style={{background: theme === 'dark' ? 'rgba(15,23,42,0.8)' : 'rgba(241,245,249,0.8)'}}>
+                                    <div className="p-4 rounded-lg border shadow-inner flex flex-col justify-center h-full" style={{background: 'var(--bg-card)', borderColor: 'var(--border-card)'}}>
+                                        <div className="text-slate-400 text-[11px] uppercase mb-2 font-bold tracking-wide">1. Bits Accumulated {"(N_b)"}</div>
+                                        <div className="text-3xl font-mono font-bold">{Math.round(bitsPerFrame).toLocaleString()}</div>
+                                        <div className="text-xs text-slate-500 mt-2">ביטים שנצברו בפריים</div>
+                                    </div>
+                                    <div className="p-4 rounded-lg border shadow-inner relative flex flex-col justify-center h-full" style={{background: 'var(--bg-card)', borderColor: 'var(--border-card)'}}>
+                                        <div className="absolute -left-6 top-1/2 transform -translate-y-1/2 text-3xl text-slate-500 hidden lg:block font-black">÷</div>
+                                        <div className="text-slate-400 text-[11px] uppercase mb-2 font-bold tracking-wide">2. TX Slot Time (T)</div>
+                                        <div className="text-3xl font-mono font-bold ltr-text">{(droneTxMs / 1000).toFixed(4)} s</div>
+                                        <div className="text-xs text-slate-500 mt-2">זמן חלון שידור נטו</div>
+                                        <div className="absolute -right-6 top-1/2 transform -translate-y-1/2 text-3xl text-slate-500 hidden lg:block font-black">=</div>
+                                    </div>
+                                    <div className="p-4 rounded-lg border border-red-500 shadow-lg flex flex-col justify-center h-full relative overflow-hidden" style={{background: theme === 'dark' ? 'rgba(69,10,10,0.8)' : 'rgba(254,226,226,0.8)'}}>
+                                        <div className="absolute top-0 left-0 w-1 h-full bg-red-500"></div>
+                                        <div className="text-red-300 text-[11px] uppercase mb-2 font-bold tracking-wide">3. Actual Burst Rate {"(R_b)"}</div>
+                                        <div className="text-4xl font-mono font-black text-red-400">{burstRawMbps.toFixed(2)}</div>
+                                        <div className="text-sm font-bold text-red-300 mt-1">Mbps</div>
+                                    </div>
+                                </div>
+
+                                <div className="mt-4 bg-cyan-950/40 border border-cyan-800/50 p-4 rounded-lg flex flex-col sm:flex-row justify-between items-center gap-4">
+                                    <div>
+                                        <div className="text-cyan-400 font-bold text-lg">נפח מידע בפרץ (Burst Payload)</div>
+                                        <div className="text-xs text-slate-400 mt-1">דרישת גודל הזיכרון המינימלי (FIFO Buffer) ב-FPGA</div>
+                                    </div>
+                                    <div className="px-6 py-2 rounded-lg border border-cyan-900" style={{background: 'var(--bg-card)'}}>
+                                        <span className="text-3xl font-mono font-black text-cyan-300 ltr-text">{formatBytes(bytesPerBurst)}</span>
+                                    </div>
+                                </div>
+                                
+                                <div className="mt-4 text-center p-3 rounded-lg border border-slate-700 flex flex-col sm:flex-row justify-center gap-6 sm:divide-x sm:divide-x-reverse divide-slate-600" style={{background: 'var(--bg-card-alt)'}}>
+                                    <div className="px-4">
+                                        <span className="text-slate-400 text-xs block mb-1">Symbol Rate {"($R_s$)"}</span>
+                                        <span className="font-mono font-bold">{infoRateMsps.toFixed(2)} Msps</span>
+                                    </div>
+                                    <div className="px-4">
+                                        <span className="text-slate-400 text-xs block mb-1">Analog RF Bandwidth Needed</span>
+                                        <span className="text-amber-400 font-mono font-bold">{rfBwMhz.toFixed(2)} MHz</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* THE PHYSICS ENGINE */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="card p-4" style={{background: theme === 'dark' ? 'linear-gradient(145deg, #1e293b 0%, #0f172a 100%)' : 'linear-gradient(145deg, #ffffff 0%, #f1f5f9 100%)', borderColor: '#3b82f6'}}>
+                                    <h3 className="text-sm font-bold text-blue-400 mb-3 text-center border-b border-slate-700 pb-1">Digital Baseband (The System Architect)</h3>
+                                    <div className="step-box blue">
+                                        <span className="text-slate-400 block mb-1">1. Noise Density:</span> 
+                                        <span className="ltr-text">-174 + {nf.toFixed(1)} = <b>{n0.toFixed(1)} dBm/Hz</b></span>
+                                    </div>
+                                    <div className="step-box blue">
+                                        <span className="text-slate-400 block mb-1">2. Burst BW Log:</span> 
+                                        <span className="ltr-text">10Log({Math.round(burstRawBps).toLocaleString()}) = <b className="text-amber-400">+{logRb.toFixed(1)} dB</b></span>
+                                    </div>
+                                    <div className="step-box blue">
+                                        <span className="text-slate-400 block mb-1">3. Modem Requirement:</span> 
+                                        <span className="ltr-text">{ebn0Req.toFixed(1)} + {implLoss.toFixed(1)} = <b className="text-purple-400">+{(ebn0Req+implLoss).toFixed(1)} dB</b></span>
+                                    </div>
+                                    <div className="text-center mt-3 pt-2 border-t border-slate-700">
+                                        <div className="text-xs text-slate-500 uppercase tracking-wider mb-1">Sensitivity (Pin)</div>
+                                        <div className="text-3xl font-black ltr-text">{pinDigital.toFixed(2)} <span className="text-sm text-blue-500">dBm</span></div>
+                                    </div>
+                                </div>
+
+                                <div className="card p-4" style={{background: theme === 'dark' ? 'linear-gradient(145deg, #1e293b 0%, #0f172a 100%)' : 'linear-gradient(145deg, #ffffff 0%, #f1f5f9 100%)', borderColor: '#f59e0b'}}>
+                                    <h3 className="text-sm font-bold text-amber-500 mb-3 text-center border-b border-slate-700 pb-1">Analog RF Front-End (The Hardware Engineer)</h3>
+                                    <div className="step-box orange">
+                                        <span className="text-slate-400 block mb-1">1. Symbol Rate / NEB:</span> 
+                                        <span className="ltr-text">{symbolRateHz.toLocaleString(undefined, {maximumFractionDigits:0})} Hz</span>
+                                    </div>
+                                    <div className="step-box orange">
+                                        <span className="text-slate-400 block mb-1">2. Physical Noise Floor:</span> 
+                                        <span className="ltr-text">-174 + 10Log({(symbolRateHz/1000000).toFixed(2)}M) + {nf.toFixed(1)} = <b className="text-amber-400">{noiseFloorAnalog.toFixed(1)} dBm</b></span>
+                                    </div>
+                                    <div className="step-box orange">
+                                        <span className="text-slate-400 block mb-1">3. Required SNR:</span> 
+                                        <span className="ltr-text">{ebn0Req.toFixed(1)} + 10Log({spectralEfficiency.toFixed(2)}) = <b className="text-purple-400">+{snrReqDb.toFixed(1)} dB</b></span>
+                                    </div>
+                                    <div className="text-center mt-3 pt-2 border-t border-slate-700">
+                                        <div className="text-xs text-slate-500 uppercase tracking-wider mb-1">Sensitivity (Pin)</div>
+                                        <div className="text-3xl font-black ltr-text">{pinAnalog.toFixed(2)} <span className="text-sm text-amber-600">dBm</span></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* DETAILED LINK BUDGET SUMMARY */}
+                            <div className="card p-4 border-t-4 border-slate-600" style={{background: theme === 'dark' ? 'rgba(30,41,59,0.5)' : 'rgba(248,250,252,0.8)'}}>
+                                <h3 className="text-sm font-bold text-slate-300 mb-4 text-center">מאזן ערוץ מלא (Detailed Link Budget)</h3>
+                                <div className="flex flex-wrap justify-around items-center gap-y-4">
+                                    <div className="text-center p-2 rounded w-24 border" style={{background: 'var(--bg-card)', borderColor: 'var(--border-card)'}}>
+                                        <div className="text-[10px] text-slate-400 mb-1">TX Power</div>
+                                        <div className="text-sm font-bold ltr-text">+{txPowerDbm} dBm</div>
+                                    </div>
+                                    <div className="text-sm text-slate-500">➕</div>
+                                    <div className="text-center p-2 rounded w-24 border border-emerald-700 shadow-md" style={{background: 'var(--bg-card)'}}>
+                                        <div className="text-[10px] text-emerald-200 mb-1">TX Ant Gain</div>
+                                        <div className="text-sm font-bold text-emerald-400 ltr-text">+{txGainDbi} dBi</div>
+                                    </div>
+                                    <div className="text-sm text-slate-500">➖</div>
+                                    <div className="text-center p-2 rounded w-28 border border-red-900" style={{background: 'var(--bg-card)'}}>
+                                        <div className="text-[10px] text-slate-400 mb-1">FSPL ({rangeKm}km @ {(freqMHz/1000).toFixed(2)}GHz)</div>
+                                        <div className="text-sm font-bold text-red-400 ltr-text">-{fspl.toFixed(1)} dB</div>
+                                    </div>
+                                    <div className="text-sm text-slate-500">➖</div>
+                                    <div className="text-center p-2 rounded w-24 border" style={{background: 'var(--bg-card)', borderColor: 'var(--border-card)'}}>
+                                        <div className="text-[10px] text-slate-400 mb-1">Misc Losses</div>
+                                        <div className="text-sm font-bold text-red-400 ltr-text">-{miscLossDb} dB</div>
+                                    </div>
+                                    <div className="text-sm text-slate-500">➖</div>
+                                    <div className="text-center p-2 rounded w-24 border" style={{background: 'var(--bg-card)', borderColor: 'var(--border-card)'}}>
+                                        <div className="text-[10px] text-slate-400 mb-1">Pol. Loss</div>
+                                        <div className="text-sm font-bold text-red-400 ltr-text">-{polLossDb} dB</div>
+                                    </div>
+                                    <div className="text-sm text-slate-500">➖</div>
+                                    <div className="text-center p-2 rounded w-24 border" style={{background: 'var(--bg-card)', borderColor: 'var(--border-card)'}}>
+                                        <div className="text-[10px] text-slate-400 mb-1">Add. Losses</div>
+                                        <div className="text-sm font-bold text-red-400 ltr-text">-{additionalLossDb} dB</div>
+                                    </div>
+                                    <div className="text-sm text-slate-500">➕</div>
+                                    <div className="text-center p-2 rounded w-24 border border-emerald-700 shadow-md" style={{background: 'var(--bg-card)'}}>
+                                        <div className="text-[10px] text-emerald-200 mb-1">RX Ant Gain</div>
+                                        <div className="text-sm font-bold text-emerald-400 ltr-text">+{rxGainDbi} dBi</div>
+                                    </div>
+                                    <div className="text-sm text-slate-500">🟰</div>
+                                    <div className="text-center p-2 rounded w-28 border border-blue-500 shadow-inner" style={{background: theme === 'dark' ? '#1e3a5f' : '#dbeafe'}}>
+                                        <div className="text-[10px] text-blue-200 mb-1">RX Signal</div>
+                                        <div className="text-base font-bold ltr-text">{rxSignalDbm.toFixed(1)} dBm</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* DRONE PERSPECTIVE VISUALIZATION */}
+                            <div className="card p-4" style={{background: 'var(--bg-card)', borderColor: 'var(--border-card)'}}>
+                                <h3 className="text-sm font-bold text-slate-300 mb-2">End-Node Timeline (UAV Perspective)</h3>
+                                <div className="w-full h-24 svg-grid relative overflow-hidden" dir="ltr" style={{backgroundSize: '20px 20px'}}>
+                                    <svg viewBox={`0 0 1000 80`} className="w-full h-full" preserveAspectRatio="none">
+                                        {(() => {
+                                            if (!isMacValid) return <rect x="0" y="0" width="1000" height="100" fill="rgba(239, 68, 68, 0.2)" />;
+                                            const pxPerMs = 1000 / frameMs;
+                                            
+                                            const wRx = droneRxMs * pxPerMs; 
+                                            const wG = guardMs * pxPerMs;
+                                            const wTx = droneTxMs * pxPerMs;
+                                            
+                                            const pRx = 0;
+                                            const pG1 = pRx + wRx;
+                                            const pTx = pG1 + wG;
+                                            const pG2 = pTx + wTx;
+                                            const pIdle = pG2 + wG;
+                                            const wIdle = Math.max(0, 1000 - pIdle);
+                                            const idleFill = theme === 'dark' ? '#1e293b' : '#e2e8f0';
+                                            const idleTextFill = theme === 'dark' ? '#94a3b8' : '#64748b';
+                                            const tickFill = theme === 'dark' ? '#94a3b8' : '#475569';
+
+                                            return (
+                                                <g>
+                                                    <rect x={pRx} y="15" width={wRx} height="40" fill="#10b981" opacity="0.9" rx="2" />
+                                                    {wRx > 20 && <text x={pRx + wRx/2} y="39" fill="#fff" fontSize="11" fontWeight="bold" textAnchor="middle">RX</text>}
+                                                    
+                                                    <rect x={pG1} y="15" width={wG} height="40" fill="#f59e0b" opacity="0.8" />
+                                                    
+                                                    <rect x={pTx} y="15" width={wTx} height="40" fill="#ef4444" opacity="0.9" rx="2" />
+                                                    {wTx > 20 && <text x={pTx + wTx/2} y="39" fill="#fff" fontSize="11" fontWeight="bold" textAnchor="middle">TX</text>}
+                                                    
+                                                    <rect x={pG2} y="15" width={wG} height="40" fill="#f59e0b" opacity="0.8" />
+
+                                                    <rect x={pIdle} y="15" width={wIdle} height="40" fill={idleFill} opacity="0.8" rx="2" />
+                                                    {wIdle > 100 && <text x={pIdle + wIdle/2} y="39" fill={idleTextFill} fontSize="12" fontWeight="bold" textAnchor="middle">IDLE / LNA READY (PA Cooling)</text>}
+                                                    
+                                                    {[0, 0.25, 0.5, 0.75, 1].map(r => (
+                                                        <text key={`d-${r}`} x={r*980 + 10} y="75" fill={tickFill} fontSize="10" textAnchor="middle">{Math.round(r * frameMs)}ms</text>
+                                                    ))}
+                                                </g>
+                                            );
+                                        })()}
+                                    </svg>
+                                </div>
+                                <div className="text-center text-xs text-slate-400 mt-2">
+                                    <span className="font-bold text-emerald-400">Duty Cycle:</span> הרחפן משדר רק <b>{(droneTxDutyCycle*100).toFixed(1)}%</b> מהזמן.
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<MasterSimulator />);
+    </script>
+</body>
+</html>

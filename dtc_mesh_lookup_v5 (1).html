@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DTC MeshUltra — Advanced RF Link Lookup</title>
+
+    <!-- 1. Tailwind CSS (Styling Engine) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Helvetica', 'sans-serif'],
+                        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+                    },
+                    colors: {
+                        deep: {
+                            900: '#0b1120',
+                            800: '#111827',
+                            700: '#1e293b',
+                            600: '#334155'
+                        },
+                        primary: '#0ea5e9',   // Sky
+                        secondary: '#10b981', // Emerald
+                        warning: '#f59e0b',   // Amber
+                        danger: '#ef4444',    // Red
+                    },
+                    boxShadow: {
+                        'glow': '0 0 20px rgba(14, 165, 233, 0.3)',
+                        'glass': 'inset 0 2px 4px 0 rgba(255, 255, 255, 0.05)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- 2. React & ReactDOM -->
+    <script src="https://unpkg.com/react@18.2.0/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js" crossorigin></script>
+
+    <!-- 3. Babel (In-browser JSX compilation) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- 4. Recharts, SheetJS & Dependencies -->
+    <script src="https://unpkg.com/react-is@18.2.0/umd/react-is.production.min.js"></script>
+    <script src="https://unpkg.com/prop-types/prop-types.min.js"></script>
+    <script src="https://unpkg.com/recharts@2.1.12/umd/Recharts.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <style>
+        body {
+            background-color: #0b1120;
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+
+        /* Tech Background Pattern */
+        body::before {
+            content: ''; position: fixed; inset: 0;
+            background-image: 
+                linear-gradient(rgba(14, 165, 233, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(14, 165, 233, 0.03) 1px, transparent 1px);
+            background-size: 32px 32px;
+            pointer-events: none; z-index: -1;
+        }
+
+        /* Scrollbar Styling */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #0b1120; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #0ea5e9; }
+
+        /* Custom Range Slider */
+        input[type=range] {
+            -webkit-appearance: none; width: 100%; background: transparent; height: 6px; border-radius: 4px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 6px; background: #334155; border-radius: 4px; border: 1px solid #1e293b;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 20px; width: 20px; border-radius: 50%;
+            background: #0ea5e9; margin-top: -7px; cursor: pointer;
+            box-shadow: 0 0 10px rgba(14,165,233,0.5); border: 2px solid #fff; transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+        
+        /* Select Chevron for RTL */
+        .select-rtl {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2394a3b8'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
+            background-repeat: no-repeat; 
+            background-position: left 12px center; 
+            background-size: 16px;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-primary selection:text-white">
+    <div id="root" class="max-w-[1400px] mx-auto p-4 sm:p-6 lg:p-8 min-h-screen flex flex-col relative z-10"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo, useEffect, useRef } = React;
+        const { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceDot, ReferenceLine } = window.Recharts;
+
+        // ═══════════════════════════════════════════════════════════
+        // DATA SETS
+        // ═══════════════════════════════════════════════════════════
+        const BW_COLS = [1.25, 1.50, 1.75, 2.50, 3.00, 3.50, 5.00, 6.00, 7.00, 8.00, 10.00, 12.00, 14.00, 16.00, 20.00];
+
+        const RATES_FULL = {
+            23.5:[5.9,7.1,8.2,11.8,14.2,16.6,23.9,28.6,33.2,38.0,47.6,57.0,65.2,73.5,82.7],
+            17.4:[3.9,4.7,5.6, 7.9, 9.5,11.1,16.0,19.0,22.4,25.6,31.8,38.1,44.3,50.5,62.4],
+            14.4:[1.2,1.5,1.7, 2.5, 3.0, 3.5, 5.0, 6.0, 7.0, 8.0,10.0,12.0,14.0,16.0,19.9],
+            11.4:[0.9,1.2,1.4, 1.9, 2.3, 2.7, 4.0, 4.8, 5.5, 6.4, 7.9, 9.5,11.1,12.6,15.8],
+             8.4:[0.5,0.7,0.8, 1.1, 1.4, 1.6, 2.3, 2.8, 3.3, 3.8, 4.7, 5.6, 6.6, 7.5, 9.3],
+             5.4:[0.3,0.4,0.6, 0.7, 0.9, 1.1, 1.5, 1.9, 2.2, 2.5, 3.1, 3.8, 4.4, 5.0, 6.2],
+        };
+        
+        const RATES_REDUCED = {
+            23.5:[2.9,3.5,4.2, 6.0, 7.2, 8.4,11.9,14.4,16.7,19.2,23.8,28.6,33.1,38.0,47.3],
+            17.4:[1.9,2.3,2.8, 4.0, 4.8, 5.5, 7.9, 9.5,11.2,12.8,15.9,19.2,22.2,25.3,31.5],
+            14.4:[1.2,1.5,1.7, 2.5, 3.0, 3.5, 5.0, 6.0, 7.0, 8.0,10.0,12.0,14.0,15.9,19.9],
+            11.4:[0.9,1.1,1.3, 1.9, 2.3, 2.7, 3.9, 4.8, 5.6, 6.3, 7.9, 9.5,11.1,12.7,15.8],
+             8.4:[0.5,0.7,0.8, 1.1, 1.4, 1.6, 2.3, 2.8, 3.3, 3.8, 4.7, 5.6, 6.6, 7.5, 9.3],
+             5.4:[0.3,0.4,0.5, 0.7, 0.9, 1.1, 1.5, 1.9, 2.2, 2.5, 3.1, 3.7, 4.4, 5.0, 6.2],
+        };
+        
+        const SENSITIVITY = {
+            23.5:[-85.9,-85.1,-84.5,-82.9,-82.1,-81.5,-79.9,-79.1,-78.4,-77.9,-76.9,-76.1,-75.4,-74.9,-73.9],
+            17.4:[-91.9,-91.1,-90.5,-88.9,-88.1,-87.5,-85.9,-85.1,-84.4,-83.9,-82.9,-82.1,-81.4,-80.9,-79.9],
+            14.4:[-94.9,-94.1,-93.5,-91.9,-91.1,-90.5,-88.9,-88.1,-87.4,-86.9,-85.9,-85.1,-84.4,-83.9,-82.9],
+            11.4:[-97.9,-97.1,-96.5,-94.9,-94.1,-93.5,-91.9,-91.1,-90.4,-89.9,-88.9,-88.1,-87.4,-86.9,-85.9],
+             8.4:[-100.9,-100.1,-99.5,-97.9,-97.1,-96.5,-94.9,-94.1,-93.4,-92.9,-91.9,-91.1,-90.4,-89.9,-88.9],
+             5.4:[-103.9,-103.1,-102.5,-100.9,-100.1,-99.5,-97.9,-97.1,-96.4,-95.9,-94.9,-94.1,-93.4,-92.9,-91.9],
+        };
+
+        const SNR_ANCHORS = [23.5, 17.4, 14.4, 11.4, 8.4, 5.4];
+        
+        const ROW_LABELS = {
+            23.5:'>23.5 (SQ 10–12)', 17.4:'17.4–23.5 (SQ 7–9)', 14.4:'14.4–17.4 (SQ 6–8)',
+            11.4:'11.4–14.4 (SQ 5)', 8.4:'8.4–11.4 (SQ 4)', 5.4:'5.4–8.4 (SQ 3)',
+        };
+        const ROW_COLORS = { 23.5:'#0ea5e9', 17.4:'#10b981', 14.4:'#84cc16', 11.4:'#eab308', 8.4:'#f59e0b', 5.4:'#ef4444' };
+
+        const WAVEFORMS = {
+            'ultra-m': {
+                label:'MeshUltra-M', hasMIMOsel:true, maxBW:20,
+                sqMap:[
+                    {sq:12,snrMin:23.5,snrMax:99,  mod:'64QAM 2/3 robust / full MIMO',qc:'q-excellent'},
+                    {sq:11,snrMin:17.4,snrMax:23.5,mod:'64QAM 2/3 robust / 16QAM 2/3 full',qc:'q-excellent'},
+                    {sq:10,snrMin:23.5,snrMax:99,  mod:'64QAM 2/3',qc:'q-excellent'},
+                    {sq:9, snrMin:17.4,snrMax:23.5,mod:'16QAM 2/3 robust / full MIMO',qc:'q-excellent'},
+                    {sq:8, snrMin:14.4,snrMax:20.4,mod:'16QAM 2/3 robust / 16QAM 1/2 full',qc:'q-excellent'},
+                    {sq:7, snrMin:17.4,snrMax:20.4,mod:'16QAM 2/3',qc:'q-excellent'},
+                    {sq:6, snrMin:14.4,snrMax:17.4,mod:'16QAM 1/2',qc:'q-average'},
+                    {sq:5, snrMin:11.4,snrMax:14.4,mod:'QPSK 2/3', qc:'q-average'},
+                    {sq:4, snrMin:8.4, snrMax:11.4,mod:'QPSK 1/2', qc:'q-average'},
+                    {sq:3, snrMin:5.4, snrMax:8.4, mod:'BPSK 2/3', qc:'q-poor'},
+                    {sq:2, snrMin:2.4, snrMax:5.4, mod:'BPSK 2/3', qc:'q-poor'},
+                    {sq:1, snrMin:0.61,snrMax:2.4, mod:'BPSK 2/3', qc:'q-poor'},
+                    {sq:0, snrMin:0,   snrMax:0.61,mod:'No Link',   qc:'q-nolink'},
+                ],
+                colors:{12:'#0ea5e9',11:'#0284c7',10:'#0369a1',9:'#10b981',8:'#059669',7:'#047857',6:'#84cc16',5:'#eab308',4:'#f59e0b',3:'#ea580c',2:'#ef4444',1:'#dc2626',0:'#7f1d1d'},
+                snrToAnchor: snr => snr,
+                mapNote: null,
+            },
+            'ultra-80': {
+                label:'MeshUltra-80', hasMIMOsel:false, maxBW:20,
+                sqMap:[
+                    {sq:7,snrMin:17.4,snrMax:99,  mod:'64QAM 2/3',qc:'q-excellent'},
+                    {sq:6,snrMin:14.4,snrMax:17.4,mod:'16QAM 2/3',qc:'q-excellent'},
+                    {sq:5,snrMin:11.4,snrMax:14.4,mod:'16QAM 1/2',qc:'q-average'},
+                    {sq:4,snrMin:8.4, snrMax:11.4,mod:'QPSK 2/3', qc:'q-average'},
+                    {sq:3,snrMin:5.4, snrMax:8.4, mod:'QPSK 1/2', qc:'q-average'},
+                    {sq:2,snrMin:2.4, snrMax:5.4, mod:'BPSK 2/3', qc:'q-poor'},
+                    {sq:1,snrMin:0.6, snrMax:2.4, mod:'BPSK 2/3', qc:'q-poor'},
+                    {sq:0,snrMin:0,   snrMax:0.6, mod:'No Link',   qc:'q-nolink'},
+                ],
+                colors:{7:'#0ea5e9',6:'#10b981',5:'#84cc16',4:'#eab308',3:'#f59e0b',2:'#ef4444',1:'#dc2626',0:'#7f1d1d'},
+                snrToAnchor: snr => snr,
+                mapNote:'Data Rates: מבוסס על טבלת Full MIMO (12.5.2) — thresholds זהים ל-MeshUltra-M.',
+            },
+            'ultra-x': {
+                label:'MeshUltra-X', hasMIMOsel:false, maxBW:5,
+                sqMap:[
+                    {sq:7,snrMin:17.4,snrMax:99,  mod:'64QAM 2/3',qc:'q-excellent'},
+                    {sq:6,snrMin:14.4,snrMax:17.4,mod:'16QAM 2/3',qc:'q-excellent'},
+                    {sq:5,snrMin:11.4,snrMax:14.4,mod:'16QAM 1/2',qc:'q-average'},
+                    {sq:4,snrMin:8.4, snrMax:11.4,mod:'QPSK 2/3', qc:'q-average'},
+                    {sq:3,snrMin:5.4, snrMax:8.4, mod:'QPSK 1/2', qc:'q-average'},
+                    {sq:2,snrMin:2.4, snrMax:5.4, mod:'BPSK 2/3', qc:'q-poor'},
+                    {sq:1,snrMin:0.6, snrMax:2.4, mod:'BPSK 2/3', qc:'q-poor'},
+                    {sq:0,snrMin:0,   snrMax:0.6, mod:'No Link',   qc:'q-nolink'},
+                ],
+                colors:{7:'#0ea5e9',6:'#10b981',5:'#84cc16',4:'#eab308',3:'#f59e0b',2:'#ef4444',1:'#dc2626',0:'#7f1d1d'},
+                snrToAnchor: snr => snr,
+                mapNote:'Data Rates: מבוסס על טבלת Full MIMO (12.5.2) — thresholds זהים. Max BW = 5MHz.',
+            },
+            'mimo': {
+                label:'MIMO Mesh', hasMIMOsel:false, maxBW:10,
+                sqMap:[
+                    {sq:5,snrMin:17.2,snrMax:99,  mod:'16QAM 2/3',qc:'q-excellent'},
+                    {sq:4,snrMin:14.2,snrMax:17.2,mod:'16QAM 1/2',qc:'q-average'},
+                    {sq:3,snrMin:11.2,snrMax:14.2,mod:'QPSK 2/3', qc:'q-average'},
+                    {sq:2,snrMin:8.2, snrMax:11.2,mod:'QPSK 1/2', qc:'q-average'},
+                    {sq:1,snrMin:2.7, snrMax:8.2, mod:'BPSK 2/3', qc:'q-poor'},
+                    {sq:0,snrMin:0,   snrMax:2.7, mod:'No Link',   qc:'q-nolink'},
+                ],
+                colors:{5:'#0ea5e9',4:'#10b981',3:'#f59e0b',2:'#ea580c',1:'#ef4444',0:'#7f1d1d'},
+                snrToAnchor: snr => {
+                    if (snr >= 17.2) return 17.4;
+                    if (snr >= 14.2) return 14.4;
+                    if (snr >= 11.2) return 11.4;
+                    if (snr >= 8.2)  return 8.4;
+                    return 5.4;
+                },
+                mapNote:'Data Rates: thresholds ממופים לשורות הקרובות בטבלת Full MIMO (17.2→17.4, 14.2→14.4 וכו\'). Max BW = 10MHz.',
+            },
+            'single': {
+                label:'Single Mesh', hasMIMOsel:false, maxBW:10,
+                sqMap:[
+                    {sq:5,snrMin:17.2,snrMax:99,  mod:'16QAM 2/3',qc:'q-excellent'},
+                    {sq:4,snrMin:14.2,snrMax:17.2,mod:'16QAM 1/2',qc:'q-average'},
+                    {sq:3,snrMin:11.2,snrMax:14.2,mod:'QPSK 2/3', qc:'q-average'},
+                    {sq:2,snrMin:8.2, snrMax:11.2,mod:'QPSK 1/2', qc:'q-average'},
+                    {sq:1,snrMin:3.1, snrMax:8.2, mod:'BPSK 2/3', qc:'q-poor'},
+                    {sq:0,snrMin:0,   snrMax:3.1, mod:'No Link',   qc:'q-nolink'},
+                ],
+                colors:{5:'#0ea5e9',4:'#10b981',3:'#f59e0b',2:'#ea580c',1:'#ef4444',0:'#7f1d1d'},
+                snrToAnchor: snr => {
+                    if (snr >= 17.2) return 17.4;
+                    if (snr >= 14.2) return 14.4;
+                    if (snr >= 11.2) return 11.4;
+                    if (snr >= 8.2)  return 8.4;
+                    return 5.4;
+                },
+                mapNote:'Data Rates: thresholds ממופים לשורות הקרובות בטבלת Full MIMO (17.2→17.4, 14.2→14.4 וכו\'). Max BW = 10MHz.',
+            },
+        };
+
+        const QLABELS = {
+            'q-excellent': 'Excellent Link',
+            'q-average': 'Average Link',
+            'q-poor': 'Poor Link',
+            'q-nolink': 'No Link'
+        };
+
+        // ═══════════════════════════════════════════════════════════
+        // ENGINE
+        // ═══════════════════════════════════════════════════════════
+        function anchorRate(anchorSNR, bwIdx, mimoMode) {
+            const table = (mimoMode === 'reduced') ? RATES_REDUCED : RATES_FULL;
+            const row = table[anchorSNR];
+            return row ? row[bwIdx] : null;
+        }
+
+        function anchorSens(anchorSNR, bwIdx) {
+            const row = SENSITIVITY[anchorSNR];
+            return row ? row[bwIdx] : null;
+        }
+
+        function findBracket(snr) {
+            for (let i = 0; i < SNR_ANCHORS.length - 1; i++) {
+                if (snr <= SNR_ANCHORS[i] && snr >= SNR_ANCHORS[i+1]) return { lo: SNR_ANCHORS[i+1], hi: SNR_ANCHORS[i] };
+            }
+            if (snr > SNR_ANCHORS[0]) return { lo: SNR_ANCHORS[0], hi: null }; 
+            return { lo: null, hi: SNR_ANCHORS[SNR_ANCHORS.length-1] }; 
+        }
+
+        function interpolate(snr, bwIdx, mimoMode, wf) {
+            if (isNaN(snr) || bwIdx < 0) return null;
+            const { lo, hi } = findBracket(snr);
+
+            if (hi === null) {
+                const r = anchorRate(23.5, bwIdx, mimoMode);
+                const s = anchorSens(23.5, bwIdx);
+                return { rate: r, sens: s, lo: 23.5, hi: null, rLo: r, rHi: null, pos: 1, slope: 0, deltaRate: 0 };
+            }
+            if (lo === null) {
+                const r = anchorRate(5.4, bwIdx, mimoMode);
+                const s = anchorSens(5.4, bwIdx);
+                return { rate: r, sens: s, lo: null, hi: 5.4, rLo: null, rHi: r, pos: 0, slope: 0, deltaRate: 0 };
+            }
+
+            const rLo = anchorRate(lo, bwIdx, mimoMode);
+            const rHi = anchorRate(hi, bwIdx, mimoMode);
+            const sLo = anchorSens(lo, bwIdx);
+            const sHi = anchorSens(hi, bwIdx);
+
+            if (rLo == null || rHi == null) return null;
+
+            const dSNR = hi - lo;
+            const dRate = rHi - rLo;
+            const dSens = (sHi != null && sLo != null) ? sHi - sLo : 0;
+            const pos = (snr - lo) / dSNR;
+            const slope = dRate / dSNR;
+
+            const rate = rLo + pos * dRate;
+            const sens = (sLo != null) ? sLo + pos * dSens : null;
+
+            return { rate, sens, lo, hi, rLo, rHi, pos, slope, deltaRate: dRate };
+        }
+
+        function getSQForSNR(snr, wfKey) {
+            const wf = WAVEFORMS[wfKey];
+            const sorted = [...wf.sqMap].sort((a,b) => b.sq - a.sq);
+            for (const e of sorted) {
+                if (snr >= e.snrMin) return e.sq;
+            }
+            return 0;
+        }
+
+        // ═══════════════════════════════════════════════════════════
+        // COMPONENTS
+        // ═══════════════════════════════════════════════════════════
+        const DataTable = ({ title, data, maxBW, filterBw }) => {
+            let cols = BW_COLS.filter(b => b <= maxBW);
+            
+            if (filterBw !== 'ALL') {
+                cols = cols.filter(b => b === parseFloat(filterBw));
+            }
+
+            return (
+                <div className="mb-10">
+                    <h3 className="text-sm font-semibold text-slate-200 mb-4 flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-primary"></span>
+                        {title}
+                    </h3>
+                    <div className="overflow-x-auto rounded-xl border border-deep-600 bg-deep-800 shadow-xl">
+                        <table className="w-full text-center text-sm">
+                            <thead className="bg-deep-900 border-b border-deep-600">
+                                <tr>
+                                    <th className="p-3 text-right font-semibold text-slate-400 sticky right-0 bg-deep-900 border-l border-deep-600 z-10 shadow-[-4px_0_10px_rgba(0,0,0,0.2)]">SNR (dB) / SQ</th>
+                                    {cols.map((b) => (
+                                        <th key={b} className="p-3 font-mono font-medium border-l border-deep-700 whitespace-nowrap text-slate-300">
+                                            {b} MHz
+                                        </th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-deep-700">
+                                {SNR_ANCHORS.map(snr => (
+                                    <tr key={snr} className="hover:bg-deep-700/50 transition-colors group">
+                                        <td className="p-3 text-right sticky right-0 bg-deep-800 group-hover:bg-deep-700 font-sans font-medium text-slate-300 border-l border-deep-600 z-10 whitespace-nowrap shadow-[-4px_0_10px_rgba(0,0,0,0.2)] transition-colors" style={{borderRight: `4px solid ${ROW_COLORS[snr]}`}}>
+                                            {ROW_LABELS[snr]}
+                                        </td>
+                                        {cols.map((b) => {
+                                            const fullIdx = BW_COLS.indexOf(b);
+                                            const val = data[snr] ? data[snr][fullIdx] : '—';
+                                            return (
+                                                <td key={b} className="p-3 font-mono border-l border-deep-700/50 text-slate-300">
+                                                    {val}
+                                                </td>
+                                            );
+                                        })}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const fileInputRef = useRef(null);
+
+            const [currentWF, setCurrentWF] = useState('ultra-m');
+            const [currentTab, setCurrentTab] = useState('lookup');
+            const [currentMode, setCurrentMode] = useState('fwd');
+            
+            const [bw, setBw] = useState(5.0);
+            const [mimoMode, setMimoMode] = useState('full');
+            
+            const [snrInput, setSnrInput] = useState(17.4);
+            const [rateInput, setRateInput] = useState(10.0);
+            
+            const [tableFilterBw, setTableFilterBw] = useState('ALL');
+            
+            // --- Link Budget State ---
+            const [freq, setFreq] = useState(2400);
+            const [txPower, setTxPower] = useState(30);
+            const [txGain, setTxGain] = useState(2);
+            const [txLoss, setTxLoss] = useState(1);
+            const [rxGain, setRxGain] = useState(2);
+            const [rxLoss, setRxLoss] = useState(1);
+            const [distance, setDistance] = useState(5); // in km
+
+            const wf = WAVEFORMS[currentWF];
+            const actualMimoMode = wf.hasMIMOsel ? mimoMode : 'full';
+            
+            useEffect(() => {
+                if (bw > wf.maxBW) {
+                    const validCols = BW_COLS.filter(b => b <= wf.maxBW);
+                    setBw(validCols[validCols.length - 1]);
+                }
+                if (tableFilterBw !== 'ALL' && parseFloat(tableFilterBw) > wf.maxBW) {
+                    setTableFilterBw('ALL');
+                }
+            }, [currentWF, bw, tableFilterBw, wf.maxBW]);
+
+            const bwIdx = BW_COLS.indexOf(bw);
+
+            // --- Calc Logic ---
+            const fwdData = useMemo(() => {
+                if (isNaN(snrInput)) return null;
+                const sq = getSQForSNR(snrInput, currentWF);
+                const entry = wf.sqMap.find(e => e.sq === sq);
+                const color = wf.colors[sq] || '#555';
+                const interp = interpolate(snrInput, bwIdx, actualMimoMode, wf);
+                return { sq, mod: entry?.mod || '—', qc: entry?.qc || 'q-nolink', color, interp };
+            }, [snrInput, currentWF, bwIdx, actualMimoMode, wf]);
+
+            const revData = useMemo(() => {
+                if (isNaN(rateInput) || rateInput <= 0 || bwIdx < 0) return { error: 'הכנס ערך חיובי' };
+                
+                const anchors = SNR_ANCHORS.map(snr => ({ snr, rate: anchorRate(snr, bwIdx, actualMimoMode) }))
+                    .filter(a => a.rate != null).sort((a,b) => a.rate - b.rate);
+                
+                if (anchors.length === 0) return { error: 'אין נתונים' };
+                
+                const minRate = anchors[0].rate;
+                const maxRate = anchors[anchors.length-1].rate;
+                const hint = `טווח תקין ב-${bw}MHz: ${minRate.toFixed(1)} – ${maxRate.toFixed(1)} Mbps`;
+
+                if (rateInput < minRate) return { hint, error: `מתחת למינימום (${minRate.toFixed(1)} Mbps) - ללא לינק` };
+                if (rateInput > maxRate) return { hint, error: `מעל מקסימום (${maxRate.toFixed(1)} Mbps) - דורש SNR > ${anchors[anchors.length-1].snr}dB` };
+
+                let lo = null, hi = null;
+                for (let i = 0; i < anchors.length - 1; i++) {
+                    if (anchors[i].rate <= rateInput && rateInput <= anchors[i+1].rate) {
+                        lo = anchors[i]; hi = anchors[i+1]; break;
+                    }
+                }
+
+                if (!lo || !hi) return { hint, error: 'שגיאת אינטרפולציה' };
+
+                const dRate = hi.rate - lo.rate;
+                const dSNR = hi.snr - lo.snr;
+                const pos = dRate > 0 ? (rateInput - lo.rate) / dRate : 0;
+                const snrResult = lo.snr + pos * dSNR;
+                const slope = dRate > 0 ? dSNR / dRate : 0;
+
+                const sq = getSQForSNR(snrResult, currentWF);
+                const entry = wf.sqMap.find(e => e.sq === sq);
+                const color = wf.colors[sq] || '#555';
+                const sensInterp = interpolate(snrResult, bwIdx, actualMimoMode, wf);
+
+                return { hint, snrResult, sq, mod: entry?.mod || '—', qc: entry?.qc || 'q-nolink', color, sens: sensInterp?.sens, fade: snrResult - anchors[0].snr, lo, hi, dSNR, slope };
+            }, [rateInput, bwIdx, actualMimoMode, currentWF, wf, bw]);
+
+            // --- Link Budget Logic ---
+            const linkBudget = useMemo(() => {
+                const d = distance > 0 ? distance : 0.001;
+                const f = freq > 0 ? freq : 1;
+                const fspl = 20 * Math.log10(d) + 20 * Math.log10(f) + 32.44;
+                
+                const pTx = isNaN(txPower) ? 0 : txPower;
+                const gTx = isNaN(txGain) ? 0 : txGain;
+                const lTx = isNaN(txLoss) ? 0 : txLoss;
+                const gRx = isNaN(rxGain) ? 0 : rxGain;
+                const lRx = isNaN(rxLoss) ? 0 : rxLoss;
+
+                const rxPower = pTx - lTx + gTx - fspl + gRx - lRx;
+                
+                let currentSens = null;
+                if (currentMode === 'fwd' && fwdData?.interp?.sens != null) {
+                    currentSens = fwdData.interp.sens;
+                } else if (currentMode === 'rev' && !revData?.error && revData?.sens != null) {
+                    currentSens = revData.sens;
+                }
+
+                const margin = currentSens != null ? rxPower - currentSens : null;
+                
+                return { fspl, rxPower, currentSens, margin };
+            }, [freq, txPower, txGain, txLoss, rxGain, rxLoss, distance, currentMode, fwdData, revData]);
+
+            // --- Save & Load Handlers ---
+            const saveStateToFile = () => {
+                const stateObj = { 
+                    currentWF, currentMode, bw, mimoMode, snrInput, rateInput, tableFilterBw,
+                    freq, txPower, txGain, txLoss, rxGain, rxLoss, distance 
+                };
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(stateObj, null, 2));
+                const downloadAnchorNode = document.createElement('a');
+                downloadAnchorNode.setAttribute("href", dataStr);
+                downloadAnchorNode.setAttribute("download", `DTC_Link_Config_${distance}km.json`);
+                document.body.appendChild(downloadAnchorNode); 
+                downloadAnchorNode.click();
+                downloadAnchorNode.remove();
+            };
+
+            const loadStateFromFile = (event) => {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const s = JSON.parse(e.target.result);
+                        if(s.currentWF !== undefined) setCurrentWF(s.currentWF);
+                        if(s.currentMode !== undefined) setCurrentMode(s.currentMode);
+                        if(s.bw !== undefined) setBw(s.bw);
+                        if(s.mimoMode !== undefined) setMimoMode(s.mimoMode);
+                        if(s.snrInput !== undefined) setSnrInput(s.snrInput);
+                        if(s.rateInput !== undefined) setRateInput(s.rateInput);
+                        if(s.tableFilterBw !== undefined) setTableFilterBw(s.tableFilterBw);
+                        if(s.freq !== undefined) setFreq(s.freq);
+                        if(s.txPower !== undefined) setTxPower(s.txPower);
+                        if(s.txGain !== undefined) setTxGain(s.txGain);
+                        if(s.txLoss !== undefined) setTxLoss(s.txLoss);
+                        if(s.rxGain !== undefined) setRxGain(s.rxGain);
+                        if(s.rxLoss !== undefined) setRxLoss(s.rxLoss);
+                        if(s.distance !== undefined) setDistance(s.distance);
+                    } catch (err) {
+                        alert("שגיאה בקריאת הקובץ. אנא ודא שזהו קובץ תצורה תקין מתוך כלי זה.");
+                    }
+                };
+                reader.readAsText(file);
+                event.target.value = null; // reset
+            };
+
+            const exportToXLSX = () => {
+                if (typeof XLSX === 'undefined') {
+                    alert("SheetJS (xlsx.full.min.js) is not loaded. Please ensure you have internet connection to fetch the CDN.");
+                    return;
+                }
+
+                const expectedRate = currentMode === 'fwd' ? (fwdData?.interp?.rate || "N/A") : rateInput;
+                const reqSnr = currentMode === 'fwd' ? snrInput : (revData?.snrResult || "N/A");
+
+                const rows = [
+                    ["DTC MeshUltra - RF Link & Budget Report", "", "", ""],
+                    [],
+                    ["=== SYSTEM CONFIGURATION ===", "", "", ""],
+                    ["Waveform", wf.label, "", ""],
+                    ["Bandwidth", bw, "MHz", ""],
+                    ["MIMO Mode", actualMimoMode, "", ""],
+                    ["Calculation Mode", currentMode === 'fwd' ? "SNR to Rate" : "Rate to SNR", "", ""],
+                    [],
+                    ["=== LINK PARAMETERS ===", "", "", ""],
+                    ["Target/Expected Data Rate", expectedRate, "Mbps", ""],
+                    ["Required/Measured SNR", reqSnr, "dB", ""],
+                    ["Required Sensitivity", linkBudget.currentSens || "N/A", "dBm", ""],
+                    [],
+                    ["=== LINK BUDGET INPUTS ===", "", "", ""],
+                    ["Frequency", freq, "MHz", ""],
+                    ["Distance", distance, "km", ""],
+                    ["TX Power", txPower, "dBm", "PA Output"],
+                    ["TX Ant Gain", txGain, "dBi", ""],
+                    ["TX Loss", txLoss, "dB", "Cables, connectors"],
+                    ["RX Ant Gain", rxGain, "dBi", ""],
+                    ["RX Loss", rxLoss, "dB", "Cables, connectors"],
+                    [],
+                    ["=== RF CALCULATIONS ===", "", "", ""],
+                    ["FSPL (Path Loss)", linkBudget.fspl, "dB", "20log(d) + 20log(f) + 32.44"],
+                    ["Expected RX Power", linkBudget.rxPower, "dBm", "EIRP - FSPL + G_rx - L_rx"],
+                    ["Req. Sensitivity", linkBudget.currentSens || "N/A", "dBm", "From Modem Tables"],
+                    ["Fade Margin", linkBudget.margin || "N/A", "dB", "P_rx - Sensitivity"],
+                    ["Link Status", linkBudget.margin != null ? (linkBudget.margin >= 10 ? "STABLE" : (linkBudget.margin > 0 ? "MARGINAL" : "FAIL")) : "N/A", "", ""]
+                ];
+
+                const wb = XLSX.utils.book_new();
+                const ws = XLSX.utils.aoa_to_sheet(rows);
+
+                ws['!cols'] = [
+                    { wch: 35 },
+                    { wch: 20 },
+                    { wch: 10 },
+                    { wch: 40 }
+                ];
+                
+                ws['!views'] = [{ RTL: false }]; // Export in English LTR
+
+                XLSX.utils.book_append_sheet(wb, ws, "Link Budget");
+                XLSX.writeFile(wb, `DTC_LinkBudget_${distance}km.xlsx`);
+            };
+
+            // --- Chart Data & Dynamic Gradient ---
+            const chartData = useMemo(() => {
+                if (bwIdx < 0) return [];
+                
+                const points = [];
+                const minSnr = SNR_ANCHORS[SNR_ANCHORS.length - 1]; // 5.4
+                const maxSnr = SNR_ANCHORS[0]; // 23.5
+                
+                const min10 = Math.round(minSnr * 10);
+                const max10 = Math.round(maxSnr * 10);
+                
+                for (let s = min10; s <= max10; s += 1) {
+                    const snrVal = s / 10;
+                    const interp = interpolate(snrVal, bwIdx, actualMimoMode, wf);
+                    if (interp && interp.rate != null) {
+                        points.push({ 
+                            snr: snrVal, 
+                            rate: parseFloat(interp.rate.toFixed(2)) 
+                        });
+                    }
+                }
+                return points;
+            }, [bwIdx, actualMimoMode, wf]);
+
+            const gradientStops = useMemo(() => {
+                const minSnr = SNR_ANCHORS[SNR_ANCHORS.length - 1];
+                const maxSnr = SNR_ANCHORS[0];
+                const range = maxSnr - minSnr;
+                
+                const sortedAnchors = [...SNR_ANCHORS].reverse();
+                
+                return sortedAnchors.map((snr) => {
+                    const offset = ((snr - minSnr) / range) * 100;
+                    const sq = getSQForSNR(snr, currentWF);
+                    const color = wf.colors[sq] || '#0ea5e9';
+                    return { offset: `${offset}%`, color };
+                });
+            }, [currentWF, wf]);
+
+            // --- Rendering Utils ---
+            const fmt = (val, dec = 2) => val != null ? val.toFixed(dec) : '—';
+            
+            const renderQcBadge = (qc) => {
+                const map = {
+                    'q-excellent': { b: 'border-secondary/50', t: 'text-secondary', bg: 'bg-secondary/10' },
+                    'q-average':   { b: 'border-warning/50', t: 'text-warning', bg: 'bg-warning/10' },
+                    'q-poor':      { b: 'border-danger/50', t: 'text-danger', bg: 'bg-danger/10' },
+                    'q-nolink':    { b: 'border-deep-600', t: 'text-slate-400', bg: 'bg-deep-700/50' }
+                };
+                const s = map[qc] || map['q-nolink'];
+                return <span className={`text-[10px] font-bold tracking-widest uppercase px-3 py-1 rounded-full border ${s.b} ${s.t} ${s.bg} inline-block shadow-sm backdrop-blur-sm`}>{QLABELS[qc] || 'Unknown'}</span>;
+            };
+
+            const renderTableFilter = () => (
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 mb-8 bg-deep-900/60 p-5 rounded-2xl border border-deep-700/50 shadow-inner">
+                    <label className="text-[11px] font-bold text-slate-400 tracking-widest uppercase">Select Bandwidth to Display:</label>
+                    <select 
+                        value={tableFilterBw} 
+                        onChange={e => setTableFilterBw(e.target.value)} 
+                        className="w-full sm:w-56 select-rtl bg-deep-800 text-slate-200 border border-deep-600 rounded-xl py-2.5 px-4 text-sm font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all shadow-sm cursor-pointer appearance-none">
+                        <option value="ALL">— Show All (Scroll) —</option>
+                        {BW_COLS.filter(b => b <= wf.maxBW).map(b => (
+                            <option key={b} value={b}>{b} MHz</option>
+                        ))}
+                    </select>
+                </div>
+            );
+
+            return (
+                <div className="flex-1 flex flex-col">
+                    
+                    {/* Hidden Input for loading JSON */}
+                    <input 
+                        type="file" 
+                        accept=".json" 
+                        ref={fileInputRef} 
+                        style={{ display: 'none' }} 
+                        onChange={loadStateFromFile} 
+                    />
+
+                    {/* Header */}
+                    <header className="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-6 mb-8 bg-deep-800/50 p-4 rounded-2xl border border-deep-700 shadow-md">
+                        <div>
+                            <h1 className="font-mono text-3xl font-bold text-primary tracking-[0.2em] drop-shadow-glow flex items-center gap-3">
+                                <span>DTC</span>
+                                <span className="bg-primary/20 text-primary border border-primary/30 text-xs px-2 py-0.5 rounded-full tracking-wider mt-1">MESH</span>
+                            </h1>
+                            <p className="text-sm font-medium text-slate-400 tracking-widest uppercase mt-2 opacity-80 flex items-center gap-3">
+                                RF Link Lookup v4.1
+                                <span className="w-1.5 h-1.5 bg-slate-500 rounded-full hidden sm:block"></span>
+                                <span className="hidden sm:inline">Engine: Interpolation V2</span>
+                            </p>
+                        </div>
+                        
+                        {/* File Buttons */}
+                        <div className="flex gap-3 flex-wrap">
+                            <button onClick={() => fileInputRef.current.click()} className="bg-deep-900 hover:bg-deep-700 text-slate-300 px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 border border-deep-600 shadow-sm hover:border-primary/50">
+                                📂 טען תצורה (.json)
+                            </button>
+                            <button onClick={saveStateToFile} className="bg-emerald-950/60 hover:bg-emerald-900 text-emerald-400 px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 border border-emerald-800/50 shadow-sm hover:border-emerald-500">
+                                💾 שמור תצורה (.json)
+                            </button>
+                            <button onClick={exportToXLSX} className="bg-primary/10 hover:bg-primary/20 text-primary px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 border border-primary/30 shadow-sm hover:border-primary">
+                                📊 Export XLSX (EN)
+                            </button>
+                        </div>
+                    </header>
+
+                    {/* Waveform Selector */}
+                    <div className="bg-deep-800/50 backdrop-blur-md border border-deep-700 rounded-2xl p-2 mb-8 inline-flex flex-wrap gap-2 shadow-lg w-full lg:w-fit">
+                        {Object.keys(WAVEFORMS).map(key => {
+                            const isActive = currentWF === key;
+                            return (
+                                <button key={key} onClick={() => setCurrentWF(key)}
+                                    className={`px-5 py-2.5 rounded-xl font-mono text-sm font-semibold transition-all duration-300 flex-1 lg:flex-none text-center ${
+                                        isActive 
+                                        ? 'bg-primary text-deep-900 shadow-[0_0_15px_rgba(14,165,233,0.4)] scale-[1.02]' 
+                                        : 'text-slate-400 hover:text-slate-200 hover:bg-deep-700'
+                                    }`}>
+                                    {WAVEFORMS[key].label}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    {/* Main Content Area */}
+                    <div className="bg-deep-800/40 backdrop-blur-xl border border-deep-700/60 rounded-3xl overflow-hidden shadow-2xl flex-1 flex flex-col">
+                        
+                        {/* Tabs */}
+                        <div className="flex overflow-x-auto border-b border-deep-700/60 bg-deep-900/40 hide-scroll">
+                            {[
+                                { id: 'lookup', icon: '⚡', label: 'Link Calculator' },
+                                { id: 'modulation', icon: '📡', label: 'Quality Map' },
+                                { id: 'rates', label: 'Data Rates', icon: '📊' },
+                                { id: 'sensitivity', label: 'Sensitivity', icon: '🎯' }
+                            ].map(tab => (
+                                <button key={tab.id} onClick={() => setCurrentTab(tab.id)}
+                                    className={`flex items-center gap-2 px-6 py-4 font-sans text-sm font-semibold transition-all border-b-2 whitespace-nowrap ${
+                                        currentTab === tab.id 
+                                        ? 'border-primary text-primary bg-primary/5' 
+                                        : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-deep-800/50'
+                                    }`}>
+                                    <span className="opacity-80">{tab.icon}</span>
+                                    <span>{tab.label}</span>
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* Panel Content */}
+                        <div className="p-6 md:p-8 flex-1">
+                            
+                            {/* ──────────────── LOOKUP TAB ──────────────── */}
+                            {currentTab === 'lookup' && (
+                                <div className="animate-[fadeIn_0.4s_ease-out]">
+                                    
+                                    {/* Control Bar */}
+                                    <div className="flex flex-col lg:flex-row gap-6 bg-deep-900/60 p-5 rounded-2xl border border-deep-700/50 shadow-inner mb-8 items-start lg:items-center">
+                                        <div className="flex flex-wrap gap-6 items-center flex-1">
+                                            <div className="flex flex-col gap-2 w-full sm:w-auto">
+                                                <label className="text-[10px] font-bold text-slate-500 tracking-widest uppercase">Bandwidth</label>
+                                                <div className="relative">
+                                                    <select value={bw} onChange={e => setBw(parseFloat(e.target.value))} className="select-rtl w-full sm:w-40 bg-deep-800 text-slate-200 border border-deep-600 rounded-xl py-2.5 px-4 text-sm font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all shadow-sm appearance-none cursor-pointer">
+                                                        {BW_COLS.filter(b => b <= wf.maxBW).map(b => <option key={b} value={b}>{b} MHz</option>)}
+                                                    </select>
+                                                </div>
+                                            </div>
+                                            {wf.hasMIMOsel && (
+                                                <div className="flex flex-col gap-2 w-full sm:w-auto">
+                                                    <label className="text-[10px] font-bold text-slate-500 tracking-widest uppercase">MIMO Matrix</label>
+                                                    <select value={mimoMode} onChange={e => setMimoMode(e.target.value)} className="select-rtl w-full sm:w-40 bg-deep-800 text-slate-200 border border-deep-600 rounded-xl py-2.5 px-4 text-sm font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all shadow-sm appearance-none cursor-pointer">
+                                                        <option value="full">Full MIMO</option>
+                                                        <option value="reduced">Reduced MIMO</option>
+                                                    </select>
+                                                </div>
+                                            )}
+                                        </div>
+                                        
+                                        {/* Toggle Component */}
+                                        <div className="bg-deep-800 p-1 rounded-xl border border-deep-600 flex w-full lg:w-auto mt-4 lg:mt-0 shadow-sm">
+                                            <button onClick={() => setCurrentMode('fwd')} className={`flex-1 px-5 py-2 font-mono text-xs font-bold rounded-lg transition-all ${currentMode === 'fwd' ? 'bg-primary text-deep-900 shadow-md' : 'text-slate-400 hover:text-slate-200'}`}>SNR → Rate</button>
+                                            <button onClick={() => setCurrentMode('rev')} className={`flex-1 px-5 py-2 font-mono text-xs font-bold rounded-lg transition-all ${currentMode === 'rev' ? 'bg-primary text-deep-900 shadow-md' : 'text-slate-400 hover:text-slate-200'}`}>Rate → SNR</button>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                                        
+                                        {/* LEFT COLUMN: Input & Chart */}
+                                        <div className="lg:col-span-7 flex flex-col gap-8">
+                                            
+                                            {/* Forward Mode Input */}
+                                            {currentMode === 'fwd' && (
+                                                <div className="bg-deep-900/40 p-6 rounded-2xl border border-deep-700/50 shadow-inner">
+                                                    <div className="flex items-end justify-between mb-4">
+                                                        <label className="text-xs font-bold text-slate-400 tracking-widest uppercase">Measured SNR</label>
+                                                        <div className="flex items-center gap-2 bg-deep-800 border border-deep-600 rounded-xl p-1 px-3 shadow-inner">
+                                                            <input type="number" value={snrInput} onChange={e => setSnrInput(parseFloat(e.target.value))} min="0" max="30" step="0.1" className="w-20 bg-transparent text-primary text-center text-2xl font-bold font-mono outline-none" dir="ltr" />
+                                                            <span className="font-mono text-sm text-slate-500 font-bold">dB</span>
+                                                        </div>
+                                                    </div>
+                                                    <input type="range" value={snrInput} onChange={e => setSnrInput(parseFloat(e.target.value))} min="0" max="30" step="0.1" className="w-full mt-2" />
+                                                </div>
+                                            )}
+
+                                            {/* Reverse Mode Input */}
+                                            {currentMode === 'rev' && (
+                                                <div className="bg-deep-900/40 p-6 rounded-2xl border border-deep-700/50 shadow-inner">
+                                                    <div className="flex items-end justify-between mb-4">
+                                                        <label className="text-xs font-bold text-slate-400 tracking-widest uppercase">Target Data Rate</label>
+                                                        <div className="flex items-center gap-2 bg-deep-800 border border-deep-600 rounded-xl p-1 px-3 shadow-inner focus-within:border-primary transition-colors">
+                                                            <input type="number" value={rateInput} onChange={e => setRateInput(parseFloat(e.target.value))} min="0.1" max="200" step="0.1" className="w-24 bg-transparent text-primary text-center text-2xl font-bold font-mono outline-none" dir="ltr" />
+                                                            <span className="font-mono text-sm text-slate-500 font-bold">Mbps</span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex justify-between items-center mt-2">
+                                                        <div className="text-xs font-mono text-slate-500">{revData.hint}</div>
+                                                        {revData.error && <div className="text-[10px] font-bold text-danger bg-danger/10 px-2 py-1 rounded border border-danger/20 animate-pulse">{revData.error}</div>}
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {/* Recharts Area with Custom Gradient */}
+                                            <div className="bg-deep-900/40 p-6 rounded-2xl border border-deep-700/50 flex-1 min-h-[300px] flex flex-col shadow-inner">
+                                                <h3 className="text-[10px] font-bold text-slate-500 tracking-widest uppercase mb-4">Link Performance Curve ({bw}MHz)</h3>
+                                                {chartData.length > 0 ? (
+                                                    <div className="flex-1 w-full" dir="ltr">
+                                                        <ResponsiveContainer width="100%" height="100%">
+                                                            <AreaChart data={chartData} margin={{ top: 20, right: 20, left: 15, bottom: 35 }}>
+                                                                <defs>
+                                                                    <linearGradient id="colorStroke" x1="0" y1="0" x2="1" y2="0">
+                                                                        {gradientStops.map((s, i) => (
+                                                                            <stop key={i} offset={s.offset} stopColor={s.color} stopOpacity={1} />
+                                                                        ))}
+                                                                    </linearGradient>
+                                                                    <linearGradient id="colorFill" x1="0" y1="0" x2="1" y2="0">
+                                                                        {gradientStops.map((s, i) => (
+                                                                            <stop key={i} offset={s.offset} stopColor={s.color} stopOpacity={0.25} />
+                                                                        ))}
+                                                                    </linearGradient>
+                                                                </defs>
+                                                                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+                                                                
+                                                                {/* Axes with Labels */}
+                                                                <XAxis 
+                                                                    dataKey="snr" 
+                                                                    type="number"
+                                                                    domain={['dataMin', 'dataMax']}
+                                                                    stroke="#475569" 
+                                                                    tick={{fill: '#94a3b8', fontSize: 11, fontFamily: 'monospace'}} 
+                                                                    tickLine={false} 
+                                                                    axisLine={false}
+                                                                    label={{ value: 'SNR (dB)', position: 'bottom', offset: 15, fill: '#94a3b8', fontSize: 12, fontWeight: 'bold' }}
+                                                                />
+                                                                <YAxis 
+                                                                    stroke="#475569" 
+                                                                    tick={{fill: '#94a3b8', fontSize: 11, fontFamily: 'monospace'}} 
+                                                                    tickLine={false} 
+                                                                    axisLine={false}
+                                                                    label={{ value: 'Data Rate (Mbps)', angle: -90, position: 'insideLeft', offset: 0, fill: '#94a3b8', fontSize: 12, fontWeight: 'bold', style: { textAnchor: 'middle' } }}
+                                                                />
+                                                                
+                                                                <Tooltip 
+                                                                    contentStyle={{ backgroundColor: '#0b1120', borderColor: '#334155', borderRadius: '12px', boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.5)' }} 
+                                                                    itemStyle={{color: '#f8fafc', fontWeight: 'bold', fontFamily: 'monospace'}}
+                                                                    labelStyle={{color: '#94a3b8', fontSize: '12px', marginBottom: '4px'}}
+                                                                    labelFormatter={(label) => `SNR: ${Number(label).toFixed(1)} dB`}
+                                                                    formatter={(value) => [`${value} Mbps`, 'Data Rate']}
+                                                                />
+                                                                
+                                                                <Area 
+                                                                    type="monotone" 
+                                                                    dataKey="rate" 
+                                                                    name="Mbps" 
+                                                                    stroke="url(#colorStroke)" 
+                                                                    strokeWidth={3} 
+                                                                    fillOpacity={1} 
+                                                                    fill="url(#colorFill)" 
+                                                                    activeDot={{ r: 6, fill: '#0f172a', stroke: '#f8fafc', strokeWidth: 2 }} 
+                                                                    dot={false}
+                                                                    animationDuration={1000} 
+                                                                />
+                                                                
+                                                                {/* Crosshairs and Markers for Fwd/Rev Mode */}
+                                                                {currentMode === 'fwd' && fwdData?.interp?.rate != null && (
+                                                                    <>
+                                                                        <ReferenceLine x={snrInput} stroke="#f59e0b" strokeDasharray="3 3" opacity={0.5} />
+                                                                        <ReferenceLine y={fwdData.interp.rate} stroke="#f59e0b" strokeDasharray="3 3" opacity={0.5} />
+                                                                        <ReferenceDot x={snrInput} y={fwdData.interp.rate} r={6} fill="#f59e0b" stroke="#0b1120" strokeWidth={3} isFront={true} />
+                                                                    </>
+                                                                )}
+                                                                {currentMode === 'rev' && !revData.error && revData.snrResult != null && (
+                                                                    <>
+                                                                        <ReferenceLine x={revData.snrResult} stroke="#f59e0b" strokeDasharray="3 3" opacity={0.5} />
+                                                                        <ReferenceLine y={rateInput} stroke="#f59e0b" strokeDasharray="3 3" opacity={0.5} />
+                                                                        <ReferenceDot x={revData.snrResult} y={rateInput} r={6} fill="#f59e0b" stroke="#0b1120" strokeWidth={3} isFront={true} />
+                                                                    </>
+                                                                )}
+                                                            </AreaChart>
+                                                        </ResponsiveContainer>
+                                                    </div>
+                                                ) : (
+                                                    <div className="flex-1 flex items-center justify-center text-slate-600 font-mono text-sm">No data available for this configuration.</div>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {/* RIGHT COLUMN: Results & Interp */}
+                                        <div className="lg:col-span-5 flex flex-col gap-6">
+                                            
+                                            {/* Results Hero Card */}
+                                            {(() => {
+                                                const d = currentMode === 'fwd' ? fwdData : revData;
+                                                const isErr = currentMode === 'rev' && d?.error;
+                                                const color = isErr ? '#ef4444' : (d?.color || '#334155');
+                                                
+                                                return (
+                                                    <div className="relative overflow-hidden rounded-3xl border border-deep-600 bg-deep-900/80 p-8 shadow-2xl transition-all duration-500" style={{ boxShadow: `0 10px 40px -10px ${color}30` }}>
+                                                        {/* Decorative Background Glow */}
+                                                        <div className="absolute -top-24 -right-24 w-48 h-48 rounded-full blur-[60px] opacity-30 transition-colors duration-500" style={{ backgroundColor: color }}></div>
+                                                        
+                                                        <div className="relative z-10 flex flex-col gap-8">
+                                                            <div className="flex items-center gap-6">
+                                                                <div className="w-20 h-20 rounded-2xl flex items-center justify-center font-mono text-4xl font-bold text-white shadow-lg transition-colors duration-500 shrink-0" style={{ backgroundColor: color }}>
+                                                                    {isErr ? '!' : (d?.sq ?? '—')}
+                                                                </div>
+                                                                <div className="flex flex-col justify-center">
+                                                                    <h2 className="text-xs font-bold text-slate-500 tracking-widest uppercase mb-1">Signal Quality</h2>
+                                                                    <div className="text-2xl font-mono font-bold" style={{ color: color }}>
+                                                                        {isErr ? 'Link Failure' : `SQ ${d?.sq ?? '—'}`}
+                                                                    </div>
+                                                                    <div className="mt-1">{renderQcBadge(d?.qc)}</div>
+                                                                </div>
+                                                            </div>
+
+                                                            <div className="grid grid-cols-2 gap-6 bg-deep-950/50 rounded-xl p-5 border border-deep-700/50">
+                                                                {currentMode === 'fwd' ? (
+                                                                    <>
+                                                                        <div>
+                                                                            <div className="text-[10px] font-bold text-slate-500 tracking-widest uppercase mb-1">Est. Data Rate</div>
+                                                                            <div className="text-2xl font-mono font-bold text-slate-100">{d?.interp?.rate != null ? fmt(d.interp.rate) : '—'} <span className="text-xs text-slate-500">Mbps</span></div>
+                                                                        </div>
+                                                                        <div>
+                                                                            <div className="text-[10px] font-bold text-slate-500 tracking-widest uppercase mb-1">Sensitivity</div>
+                                                                            <div className="text-xl font-mono font-bold text-slate-300 mt-1">{d?.interp?.sens != null ? fmt(d.interp.sens, 1) : '—'} <span className="text-xs text-slate-500">dBm</span></div>
+                                                                        </div>
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        <div>
+                                                                            <div className="text-[10px] font-bold text-slate-500 tracking-widest uppercase mb-1">Req. SNR</div>
+                                                                            <div className="text-2xl font-mono font-bold text-slate-100">{!isErr && d?.snrResult != null ? fmt(d.snrResult) : '—'} <span className="text-xs text-slate-500">dB</span></div>
+                                                                        </div>
+                                                                        <div>
+                                                                            <div className="text-[10px] font-bold text-slate-500 tracking-widest uppercase mb-1">Fade Margin</div>
+                                                                            <div className="text-xl font-mono font-bold text-slate-300 mt-1">{!isErr && d?.fade != null ? `+${fmt(d.fade, 1)}` : '—'} <span className="text-xs text-slate-500">dB</span></div>
+                                                                        </div>
+                                                                    </>
+                                                                )}
+                                                                <div className="col-span-2 border-t border-deep-700/50 pt-4 mt-1">
+                                                                    <div className="text-[10px] font-bold text-slate-500 tracking-widest uppercase mb-1">Modulation Scheme</div>
+                                                                    <div className="text-sm font-mono font-semibold text-primary">{isErr ? '—' : (d?.mod || '—')}</div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })()}
+
+                                            {/* Interpolation Details Grid */}
+                                            <div className="bg-deep-900/60 rounded-2xl border border-deep-700/50 p-6 flex-1 shadow-inner">
+                                                <h3 className="text-xs font-bold text-slate-400 tracking-widest uppercase mb-5 flex items-center gap-2">
+                                                    <span className="w-1.5 h-1.5 bg-slate-500 rounded-full"></span> 
+                                                    {currentMode === 'fwd' ? 'Interpolation Matrix' : 'Reverse Matrix'}
+                                                </h3>
+                                                
+                                                {currentMode === 'fwd' ? (
+                                                    <div className="grid grid-cols-2 gap-y-5 gap-x-4">
+                                                        <div><div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">SNR Low Anchor</div><div className="font-mono text-sm text-slate-200 mt-1">{fwdData?.interp?.lo != null ? fwdData.interp.lo + ' dB' : '—'}</div></div>
+                                                        <div><div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Rate @ Low</div><div className="font-mono text-sm text-slate-200 mt-1">{fmt(fwdData?.interp?.rLo)} Mbps</div></div>
+                                                        <div><div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">SNR High Anchor</div><div className="font-mono text-sm text-slate-200 mt-1">{fwdData?.interp?.hi != null ? fwdData.interp.hi + ' dB' : '— (Max)'}</div></div>
+                                                        <div><div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Rate @ High</div><div className="font-mono text-sm text-slate-200 mt-1">{fmt(fwdData?.interp?.rHi)} Mbps</div></div>
+                                                        <div className="col-span-2 border-t border-deep-700/50 my-1"></div>
+                                                        <div>
+                                                            <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">dRate/dSNR</div>
+                                                            <div className="font-mono text-sm text-primary mt-1">{fmt(fwdData?.interp?.slope, 3)}</div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Δ Rate</div>
+                                                            <div className="font-mono text-sm text-slate-200 mt-1">{fmt(fwdData?.interp?.deltaRate)}</div>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="grid grid-cols-2 gap-y-5 gap-x-4">
+                                                        <div><div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Rate Low Anchor</div><div className="font-mono text-sm text-slate-200 mt-1">{fmt(revData?.lo?.rate)} Mbps</div></div>
+                                                        <div><div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">SNR @ Low</div><div className="font-mono text-sm text-slate-200 mt-1">{fmt(revData?.lo?.snr)} dB</div></div>
+                                                        <div><div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Rate High Anchor</div><div className="font-mono text-sm text-slate-200 mt-1">{fmt(revData?.hi?.rate)} Mbps</div></div>
+                                                        <div><div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">SNR @ High</div><div className="font-mono text-sm text-slate-200 mt-1">{fmt(revData?.hi?.snr)} dB</div></div>
+                                                        <div className="col-span-2 border-t border-deep-700/50 my-1"></div>
+                                                        <div>
+                                                            <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">dSNR/dRate</div>
+                                                            <div className="font-mono text-sm text-primary mt-1">{fmt(revData?.slope, 3)}</div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Δ SNR</div>
+                                                            <div className="font-mono text-sm text-slate-200 mt-1">{fmt(revData?.dSNR)}</div>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                        </div>
+                                    </div>
+                                    
+                                    {/* ──────────────── LINK BUDGET CALCULATOR ──────────────── */}
+                                    <div className="mt-8 bg-deep-900/60 p-6 md:p-8 rounded-3xl border border-deep-700/50 shadow-inner">
+                                        <h3 className="text-sm font-bold text-slate-300 tracking-widest uppercase mb-6 flex items-center gap-3">
+                                            <span className="w-2 h-2 bg-secondary rounded-full"></span> 
+                                            Link Budget (מאזן ערוץ)
+                                        </h3>
+                                        
+                                        <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+                                            {/* Inputs Grid */}
+                                            <div className="xl:col-span-2 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                                                {/* Frequency */}
+                                                <div className="flex flex-col gap-1.5">
+                                                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">תדר עבודה (MHz)</label>
+                                                    <input type="number" value={freq} onChange={e=>setFreq(parseFloat(e.target.value))} className="bg-deep-800 text-primary border border-deep-600 rounded-lg py-2 px-3 text-sm font-mono focus:border-primary focus:outline-none transition-colors" dir="ltr" />
+                                                </div>
+                                                {/* Distance */}
+                                                <div className="flex flex-col gap-1.5">
+                                                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">מרחק (km)</label>
+                                                    <input type="number" value={distance} onChange={e=>setDistance(parseFloat(e.target.value))} className="bg-deep-800 text-primary border border-deep-600 rounded-lg py-2 px-3 text-sm font-mono focus:border-primary focus:outline-none transition-colors" dir="ltr" />
+                                                </div>
+                                                {/* TX Power */}
+                                                <div className="flex flex-col gap-1.5">
+                                                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">הספק שידור (dBm)</label>
+                                                    <input type="number" value={txPower} onChange={e=>setTxPower(parseFloat(e.target.value))} className="bg-deep-800 text-primary border border-deep-600 rounded-lg py-2 px-3 text-sm font-mono focus:border-primary focus:outline-none transition-colors" dir="ltr" />
+                                                </div>
+                                                
+                                                <div className="col-span-full border-t border-deep-700/50 my-1"></div>
+
+                                                {/* TX Gain */}
+                                                <div className="flex flex-col gap-1.5">
+                                                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">TX Ant Gain (dBi)</label>
+                                                    <input type="number" value={txGain} onChange={e=>setTxGain(parseFloat(e.target.value))} className="bg-deep-800 text-slate-300 border border-deep-600 rounded-lg py-2 px-3 text-sm font-mono focus:border-primary focus:outline-none transition-colors" dir="ltr" />
+                                                </div>
+                                                {/* TX Loss */}
+                                                <div className="flex flex-col gap-1.5">
+                                                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">TX Loss (dB)</label>
+                                                    <input type="number" value={txLoss} onChange={e=>setTxLoss(parseFloat(e.target.value))} className="bg-deep-800 text-danger border border-deep-600 rounded-lg py-2 px-3 text-sm font-mono focus:border-danger focus:outline-none transition-colors" dir="ltr" />
+                                                </div>
+                                                
+                                                {/* Empty cell for layout on md+ */}
+                                                <div className="hidden md:block lg:hidden"></div>
+
+                                                {/* RX Gain */}
+                                                <div className="flex flex-col gap-1.5">
+                                                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">RX Ant Gain (dBi)</label>
+                                                    <input type="number" value={rxGain} onChange={e=>setRxGain(parseFloat(e.target.value))} className="bg-deep-800 text-slate-300 border border-deep-600 rounded-lg py-2 px-3 text-sm font-mono focus:border-primary focus:outline-none transition-colors" dir="ltr" />
+                                                </div>
+                                                {/* RX Loss */}
+                                                <div className="flex flex-col gap-1.5">
+                                                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">RX Loss (dB)</label>
+                                                    <input type="number" value={rxLoss} onChange={e=>setRxLoss(parseFloat(e.target.value))} className="bg-deep-800 text-danger border border-deep-600 rounded-lg py-2 px-3 text-sm font-mono focus:border-danger focus:outline-none transition-colors" dir="ltr" />
+                                                </div>
+                                            </div>
+
+                                            {/* Results Card */}
+                                            <div className="bg-deep-800 border border-deep-600 rounded-2xl p-6 flex flex-col justify-center relative overflow-hidden shadow-lg">
+                                                <div className={`absolute -left-12 -bottom-12 w-32 h-32 rounded-full blur-[40px] opacity-20 ${linkBudget.margin >= 10 ? 'bg-secondary' : linkBudget.margin > 0 ? 'bg-warning' : 'bg-danger'}`}></div>
+                                                
+                                                <div className="flex justify-between items-center mb-3 border-b border-deep-700 pb-3">
+                                                    <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Path Loss (FSPL)</span>
+                                                    <span className="font-mono text-sm text-slate-300 drop-shadow-sm">{fmt(linkBudget.fspl)} dB</span>
+                                                </div>
+                                                <div className="flex justify-between items-center mb-3 border-b border-deep-700 pb-3">
+                                                    <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Expected RX Power</span>
+                                                    <span className="font-mono text-sm text-primary font-bold drop-shadow-sm">{fmt(linkBudget.rxPower)} dBm</span>
+                                                </div>
+                                                <div className="flex justify-between items-center mb-5 border-b border-deep-700 pb-3">
+                                                    <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Req. Sensitivity</span>
+                                                    <span className="font-mono text-sm text-slate-300 drop-shadow-sm">{linkBudget.currentSens != null ? fmt(linkBudget.currentSens) + ' dBm' : '—'}</span>
+                                                </div>
+                                                
+                                                <div className="flex flex-col items-center mt-2 relative z-10">
+                                                    <span className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mb-1">Fade Margin (ספייר)</span>
+                                                    {linkBudget.margin != null ? (
+                                                        <span className={`text-4xl font-mono font-bold drop-shadow-sm ${linkBudget.margin >= 10 ? 'text-secondary' : linkBudget.margin > 0 ? 'text-warning' : 'text-danger'}`}>
+                                                            {linkBudget.margin > 0 ? '+' : ''}{fmt(linkBudget.margin)} <span className="text-lg text-slate-400">dB</span>
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-3xl font-mono text-slate-500">—</span>
+                                                    )}
+                                                    
+                                                    {linkBudget.margin != null && (
+                                                        <span className={`text-[10px] mt-3 font-bold px-3 py-1 rounded-full uppercase tracking-wider border ${linkBudget.margin >= 10 ? 'bg-secondary/10 text-secondary border-secondary/30' : linkBudget.margin > 0 ? 'bg-warning/10 text-warning border-warning/30' : 'bg-danger/10 text-danger border-danger/30'}`}>
+                                                            {linkBudget.margin >= 10 ? 'LINK STABLE' : linkBudget.margin > 0 ? 'MARGINAL LINK' : 'LINK FAILURE'}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* ──────────────── QUALITY MAP TAB ──────────────── */}
+                            {currentTab === 'modulation' && (
+                                <div className="animate-[fadeIn_0.4s_ease-out]">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                                        {wf.sqMap.map(d => {
+                                            const color = wf.colors[d.sq] || '#555';
+                                            const snrStr = d.sq === 0 ? `< ${d.snrMax} dB` : d.snrMax >= 90 ? `> ${d.snrMin} dB` : `${d.snrMin} – ${d.snrMax} dB`;
+                                            return (
+                                                <div key={d.sq} className="bg-deep-900/50 border border-deep-700 hover:border-slate-500 rounded-2xl p-5 flex flex-col gap-4 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl group relative overflow-hidden">
+                                                    <div className="absolute top-0 left-0 w-full h-1" style={{backgroundColor: color}}></div>
+                                                    <div className="flex items-start justify-between">
+                                                        <div className="w-12 h-12 rounded-xl flex items-center justify-center font-mono text-2xl font-bold text-white shadow-lg" style={{ backgroundColor: color, boxShadow: `0 4px 15px ${color}40` }}>
+                                                            {d.sq}
+                                                        </div>
+                                                        <div className="text-right">
+                                                            <div className="text-[10px] font-bold text-slate-500 tracking-wider uppercase">SNR Margin</div>
+                                                            <div className="text-sm font-mono font-medium text-slate-300">{snrStr}</div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="mt-2 flex-1">
+                                                        <div className="text-[10px] font-bold text-slate-500 tracking-wider uppercase mb-1">Modulation</div>
+                                                        <div className="text-sm font-semibold text-slate-200 leading-snug">{d.mod}</div>
+                                                    </div>
+                                                    <div className="mt-2 text-left">{renderQcBadge(d.qc)}</div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* ──────────────── DATA RATES TAB ──────────────── */}
+                            {currentTab === 'rates' && (
+                                <div className="animate-[fadeIn_0.4s_ease-out]">
+                                    {renderTableFilter()}
+                                    
+                                    {wf.mapNote && (
+                                        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-5 py-4 text-sm font-medium text-amber-400 mb-8 flex items-center gap-3">
+                                            <span className="text-xl">ℹ</span> {wf.mapNote}
+                                        </div>
+                                    )}
+                                    {wf.hasMIMOsel ? (
+                                        <>
+                                            <DataTable title="Full MIMO Matrix (Mbps)" data={RATES_FULL} maxBW={wf.maxBW} filterBw={tableFilterBw} />
+                                            <DataTable title="Reduced MIMO Matrix (Mbps)" data={RATES_REDUCED} maxBW={wf.maxBW} filterBw={tableFilterBw} />
+                                        </>
+                                    ) : (
+                                        <DataTable title="Data Rates Matrix (Mbps)" data={RATES_FULL} maxBW={wf.maxBW} filterBw={tableFilterBw} />
+                                    )}
+                                </div>
+                            )}
+
+                            {/* ──────────────── SENSITIVITY TAB ──────────────── */}
+                            {currentTab === 'sensitivity' && (
+                                <div className="animate-[fadeIn_0.4s_ease-out]">
+                                    {renderTableFilter()}
+                                    
+                                    <DataTable title="Rx Sensitivity Matrix (dBm)" data={SENSITIVITY} maxBW={wf.maxBW} filterBw={tableFilterBw} />
+                                </div>
+                            )}
+
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>

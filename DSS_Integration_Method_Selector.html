@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>כלי DSS — בחירת שיטת אינטגרציה בהנדסת מערכות</title>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root {
+  --teal: #008B8B;
+  --teal-dark: #006666;
+  --teal-light: #E0F7F7;
+  --navy: #1a2332;
+  --navy-light: #2a3a4e;
+  --gold: #E8A838;
+  --gold-light: #FFF3D6;
+  --red: #D64545;
+  --green: #2E8B57;
+  --bg: #0d1117;
+  --card: #161b22;
+  --card-hover: #1c2230;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-muted: #8b949e;
+  --radius: 12px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'Heebo', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* HERO */
+.hero {
+  padding: 60px 24px 40px;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  top: -50%; left: -50%;
+  width: 200%; height: 200%;
+  background: radial-gradient(ellipse at 50% 30%, rgba(0,139,139,0.12) 0%, transparent 60%);
+  pointer-events: none;
+}
+.hero h1 {
+  font-size: 2.4rem;
+  font-weight: 800;
+  background: linear-gradient(135deg, var(--teal), var(--gold));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin-bottom: 12px;
+  letter-spacing: -0.5px;
+}
+.hero .subtitle {
+  font-size: 1.05rem;
+  color: var(--text-muted);
+  max-width: 650px;
+  margin: 0 auto 8px;
+  line-height: 1.7;
+}
+.hero .badge {
+  display: inline-block;
+  background: var(--navy-light);
+  border: 1px solid var(--border);
+  padding: 6px 16px;
+  border-radius: 20px;
+  font-size: 0.8rem;
+  color: var(--gold);
+  margin-top: 12px;
+}
+
+/* MAIN LAYOUT */
+.container {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 24px 80px;
+}
+
+/* STEP INDICATOR */
+.steps-bar {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 40px;
+  flex-wrap: wrap;
+}
+.step-dot {
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.85rem;
+  background: var(--card);
+  border: 2px solid var(--border);
+  color: var(--text-muted);
+  transition: all 0.4s cubic-bezier(0.22,1,0.36,1);
+}
+.step-dot.active {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #fff;
+  transform: scale(1.15);
+  box-shadow: 0 0 20px rgba(0,139,139,0.4);
+}
+.step-dot.done {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+
+/* QUESTION CARD */
+.question-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 36px;
+  margin-bottom: 24px;
+  animation: slideUp 0.5s cubic-bezier(0.22,1,0.36,1);
+}
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(30px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.question-card h2 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  margin-bottom: 6px;
+  color: var(--teal);
+}
+.question-card .q-desc {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  margin-bottom: 20px;
+  line-height: 1.6;
+}
+
+/* OPTIONS */
+.options {
+  display: grid;
+  gap: 10px;
+}
+.option {
+  background: var(--navy);
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 20px;
+  cursor: pointer;
+  transition: all 0.25s;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.option:hover {
+  border-color: var(--teal);
+  background: var(--card-hover);
+  transform: translateX(-4px);
+}
+.option.selected {
+  border-color: var(--teal);
+  background: rgba(0,139,139,0.12);
+  box-shadow: 0 0 0 1px var(--teal);
+}
+.option .icon {
+  width: 44px; height: 44px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  flex-shrink: 0;
+  background: rgba(0,139,139,0.15);
+}
+.option .opt-text { flex: 1; }
+.option .opt-text strong { display: block; font-size: 0.95rem; margin-bottom: 2px; }
+.option .opt-text span { font-size: 0.8rem; color: var(--text-muted); line-height: 1.4; }
+
+/* BUTTONS */
+.btn-row {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+  justify-content: flex-start;
+}
+.btn {
+  padding: 12px 32px;
+  border-radius: 10px;
+  font-family: 'Heebo', sans-serif;
+  font-size: 0.95rem;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: all 0.25s;
+}
+.btn-primary {
+  background: linear-gradient(135deg, var(--teal), var(--teal-dark));
+  color: #fff;
+}
+.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,139,139,0.35); }
+.btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.btn-ghost:hover { border-color: var(--text-muted); color: var(--text); }
+
+/* RESULTS */
+.results {
+  animation: slideUp 0.6s cubic-bezier(0.22,1,0.36,1);
+}
+.result-hero {
+  background: linear-gradient(135deg, rgba(0,139,139,0.15), rgba(232,168,56,0.08));
+  border: 1px solid var(--teal);
+  border-radius: var(--radius);
+  padding: 40px;
+  text-align: center;
+  margin-bottom: 24px;
+}
+.result-hero .label { font-size: 0.85rem; color: var(--gold); font-weight: 600; letter-spacing: 1px; margin-bottom: 8px; }
+.result-hero h2 { font-size: 2rem; font-weight: 800; margin-bottom: 6px; }
+.result-hero .sub { color: var(--text-muted); font-size: 1rem; }
+
+.rec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.rec-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+}
+.rec-card.primary { border-color: var(--teal); }
+.rec-card.secondary { border-color: var(--gold); border-style: dashed; }
+.rec-card h3 {
+  font-size: 1.1rem;
+  margin-bottom: 4px;
+}
+.rec-card .tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.rec-card .tag.high { background: rgba(46,139,87,0.2); color: var(--green); }
+.rec-card .tag.med { background: rgba(232,168,56,0.2); color: var(--gold); }
+.rec-card .tag.low { background: rgba(214,69,69,0.15); color: var(--red); }
+.rec-card p { font-size: 0.85rem; color: var(--text-muted); line-height: 1.6; }
+.rec-card .source { margin-top: 10px; font-size: 0.75rem; color: var(--teal); font-style: italic; }
+
+/* METRICS BAR */
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.metric {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  text-align: center;
+}
+.metric .val { font-size: 1.6rem; font-weight: 800; }
+.metric .val.good { color: var(--green); }
+.metric .val.warn { color: var(--gold); }
+.metric .val.bad { color: var(--red); }
+.metric .lbl { font-size: 0.75rem; color: var(--text-muted); margin-top: 4px; }
+
+/* AVOID TABLE */
+.avoid-section {
+  background: rgba(214,69,69,0.06);
+  border: 1px solid rgba(214,69,69,0.25);
+  border-radius: var(--radius);
+  padding: 24px;
+  margin-bottom: 24px;
+}
+.avoid-section h3 { color: var(--red); margin-bottom: 10px; font-size: 1rem; }
+.avoid-section p { font-size: 0.85rem; color: var(--text-muted); line-height: 1.6; }
+
+.hidden { display: none; }
+
+@media (max-width: 640px) {
+  .hero h1 { font-size: 1.6rem; }
+  .question-card { padding: 24px; }
+  .metrics { grid-template-columns: repeat(2, 1fr); }
+  .rec-grid { grid-template-columns: 1fr; }
+  .result-hero h2 { font-size: 1.5rem; }
+}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>🔧 כלי DSS — בחירת שיטת אינטגרציה</h1>
+  <p class="subtitle">כלי החלטה מבוסס-מחקר למהנדסי מערכות ומנהלי פרויקטים בתעשיות טכנולוגיות.<br>מבוסס על מחקר השוואתי של שיטות אינטגרציה בהנדסת מערכות (32 מקורות אקדמיים, 2015+)</p>
+  <div class="badge">📚 מבוסס על עבודת גמר — M.Sc. ניהול טכנולוגיה</div>
+</div>
+
+<div class="container">
+  <div class="steps-bar" id="stepsBar"></div>
+  <div id="questionnaire"></div>
+  <div id="results" class="results hidden"></div>
+</div>
+
+<script>
+const questions = [
+  {
+    id: 'projectType',
+    title: 'שלב 1: סוג הפרויקט הטכנולוגי',
+    desc: 'מהו הסוג הדומיננטי של המערכת שאתם מפתחים?',
+    options: [
+      { value: 'embedded', icon: '🔩', label: 'מערכת משובצת (Embedded)', desc: 'חומרה+תוכנה במוצר פיזי — רכב, רפואי, תעופה, ביטחון' },
+      { value: 'enterprise', icon: '🏢', label: 'מערכת מידע ארגונית', desc: 'ERP, CRM, SCM — שילוב מודולים וספקים שונים' },
+      { value: 'comm', icon: '📡', label: 'מערכת תקשורת', desc: 'תשתיות, פרוטוקולים, אלחוט — דרישות Real-Time' },
+      { value: 'iot', icon: '📱', label: 'פרויקט IoT', desc: 'חיישנים, רשתות, ענן — הטרוגניות וסקלביליות' },
+      { value: 'aiml', icon: '🤖', label: 'מערכת AI/ML', desc: 'מודלים אלגוריתמיים, Pipeline נתונים, MLOps' },
+    ]
+  },
+  {
+    id: 'complexity',
+    title: 'שלב 2: מורכבות הממשקים',
+    desc: 'מה רמת המורכבות של הממשקים בין תת-המערכות?',
+    options: [
+      { value: 'low', icon: '🟢', label: 'נמוכה', desc: 'ממשקים פשוטים, API סטנדרטי, פרוטוקולים מוכרים' },
+      { value: 'medium', icon: '🟡', label: 'בינונית', desc: 'ממשקים מותאמים, מספר פרוטוקולים, תיאום נדרש' },
+      { value: 'high', icon: '🔴', label: 'גבוהה', desc: 'ממשקים מורכבים — חשמליים+תוכנתיים+מכניים, ספקים רבים' },
+    ]
+  },
+  {
+    id: 'subsystems',
+    title: 'שלב 3: מספר תת-המערכות',
+    desc: 'כמה תת-מערכות עיקריות נדרשות להשתלב?',
+    options: [
+      { value: 'few', icon: '2️⃣', label: '2-5 תת-מערכות', desc: 'פרויקט קומפקטי עם מספר מצומצם של רכיבים' },
+      { value: 'medium', icon: '🔟', label: '6-15 תת-מערכות', desc: 'פרויקט בינוני — מורכבות ניהולית משמעותית' },
+      { value: 'many', icon: '💯', label: '15+ תת-מערכות', desc: 'פרויקט גדול — עשרות רכיבים, ספקים מרובים' },
+    ]
+  },
+  {
+    id: 'realtime',
+    title: 'שלב 4: דרישות זמן-אמת',
+    desc: 'האם למערכת יש דרישות Real-Time קריטיות?',
+    options: [
+      { value: 'none', icon: '🕐', label: 'אין דרישות RT', desc: 'מערכת עסקית/מידע ללא מגבלות זמן קשיחות' },
+      { value: 'soft', icon: '⏱️', label: 'Soft Real-Time', desc: 'עדיפות לזמן תגובה מהיר אך לא קריטי לחיים' },
+      { value: 'hard', icon: '⚡', label: 'Hard Real-Time', desc: 'דרישות Latency קשיחות — תקשורת, רפואי, ביטחון' },
+    ]
+  },
+  {
+    id: 'changeRate',
+    title: 'שלב 5: קצב שינויים',
+    desc: 'מהו קצב השינויים והעדכונים הצפוי?',
+    options: [
+      { value: 'low', icon: '🐢', label: 'נמוך — שחרור כל מספר חודשים', desc: 'מערכת יציבה, עדכונים נדירים, גרסאות מג\'וריות' },
+      { value: 'medium', icon: '🐇', label: 'בינוני — שחרור חודשי', desc: 'עדכונים סדירים, תכונות חדשות מעת לעת' },
+      { value: 'high', icon: '🚀', label: 'גבוה — שחרור יומי/שבועי', desc: 'Agile/DevOps, פריסה רציפה, A/B Testing' },
+    ]
+  }
+];
+
+// RECOMMENDATION ENGINE based on the thesis research
+function getRecommendation(answers) {
+  const { projectType, complexity, subsystems, realtime, changeRate } = answers;
+  
+  const methods = {
+    p2p: { name: 'Point-to-Point (P2P)', score: 0, pros: '', cons: '', source: '' },
+    hub: { name: 'Hub-and-Spoke', score: 0, pros: '', cons: '', source: '' },
+    esb: { name: 'ESB / Microservices', score: 0, pros: '', cons: '', source: '' },
+    mbe: { name: 'Model-Based Engineering (MBE)', score: 0, pros: '', cons: '', source: '' },
+    cicd: { name: 'CI/CD (Continuous Integration)', score: 0, pros: '', cons: '', source: '' },
+    incremental: { name: 'אינטגרציה הדרגתית (Incremental)', score: 0, pros: '', cons: '', source: '' },
+  };
+
+  // Project type scoring (based on thesis Table 1)
+  if (projectType === 'embedded') {
+    methods.mbe.score += 4;
+    methods.incremental.score += 4;
+    methods.cicd.score += 2;
+    methods.p2p.score -= 2;
+  } else if (projectType === 'enterprise') {
+    methods.esb.score += 4;
+    methods.hub.score += 3;
+    methods.cicd.score += 2;
+    methods.incremental.score += 2;
+  } else if (projectType === 'comm') {
+    methods.incremental.score += 4;
+    methods.mbe.score += 2;
+    methods.esb.score += 2;
+  } else if (projectType === 'iot') {
+    methods.cicd.score += 4;
+    methods.incremental.score += 4;
+    methods.hub.score += 2;
+  } else if (projectType === 'aiml') {
+    methods.cicd.score += 4;
+    methods.incremental.score += 2;
+    methods.mbe.score += 2;
+  }
+
+  // Complexity scoring
+  if (complexity === 'high') {
+    methods.mbe.score += 3;
+    methods.incremental.score += 2;
+    methods.p2p.score -= 3;
+  } else if (complexity === 'low') {
+    methods.p2p.score += 2;
+  }
+
+  // Subsystems count
+  if (subsystems === 'many') {
+    methods.esb.score += 3;
+    methods.p2p.score -= 4;
+    methods.hub.score += 1;
+  } else if (subsystems === 'few') {
+    methods.p2p.score += 2;
+    methods.hub.score += 1;
+  }
+
+  // Real-time
+  if (realtime === 'hard') {
+    methods.incremental.score += 3;
+    methods.mbe.score += 2;
+  }
+
+  // Change rate
+  if (changeRate === 'high') {
+    methods.cicd.score += 4;
+    methods.incremental.score += 1;
+  } else if (changeRate === 'low') {
+    methods.mbe.score += 1;
+  }
+
+  // Sort by score
+  const sorted = Object.entries(methods)
+    .map(([k, v]) => ({ key: k, ...v }))
+    .sort((a, b) => b.score - a.score);
+
+  // Add descriptions based on project type
+  const descriptions = {
+    embedded: {
+      primary: 'סימולציה מוקדמת של ממשקים חומרה-תוכנה מפחיתה שגיאות מאוחרות. NASA Curiosity השתמש בגישה זו והשיג 98.2% אמינות.',
+      avoid: 'Big-Bang — Boeing 787 הדגים כיצד חיבור כל הרכיבים בבת אחת הוביל ל-4 שנות איחור ומיליארדי דולרים חריגה.',
+      sources: 'Madni & Sievers (2018); Campo et al. (2023); NASA (2016); Shenhar et al. (2016)'
+    },
+    enterprise: {
+      primary: 'ESB או Microservices מאפשרים Loose Coupling, החלפת תת-מערכות ללא השפעה, וסקלביליות. Hub-and-Spoke מתאים לפרויקטים בינוניים.',
+      avoid: 'P2P עם יותר מ-10 מערכות — n(n-1)/2 = 45+ ממשקים שבלתי אפשרי לנהל.',
+      sources: 'Rebentisch (2017); Baresi & Garriga (2020); Sunyaev (2020)'
+    },
+    comm: {
+      primary: 'אינטגרציה אנכית (Vertical) מאפשרת אימות End-to-End של זמני תגובה מהשכבה הפיזית עד שכבת היישום.',
+      avoid: 'Big-Bang ואינטגרציה אופקית בלבד — לא מאפשרות אימות ביצועי RT.',
+      sources: 'Rajabalinejad (2020); NASA (2016); ISO/IEC/IEEE 15288:2023'
+    },
+    iot: {
+      primary: 'CI/CD עם בדיקות אינטגרציה אוטומטיות מתמודדת עם ההטרוגניות וקצב השינויים. Tesla מדגימה גישה זו בהצלחה.',
+      avoid: 'Big-Bang — הטרוגניות של מכשירים ופרוטוקולים הופכת חיבור בבת-אחת לבלתי אפשרי.',
+      sources: 'Bures et al. (2020); Crawley et al. (2016); Martini et al. (2019)'
+    },
+    aiml: {
+      primary: 'MLOps — CI/CD מותאם עם ניהול גרסאות לקוד, נתונים ומודלים. פריסה מדורגת (Phased Rollout) חיונית.',
+      avoid: 'Big-Bang ושיטות מסורתיות — תלויות נתונים, Model Drift ושחזוריות מוגבלת דורשים גישה מותאמת.',
+      sources: 'Gorton et al. (2023); Zhao et al. (2024); Idowu et al. (2022)'
+    }
+  };
+
+  return { sorted, descriptions: descriptions[projectType], answers };
+}
+
+// UI STATE
+let currentStep = 0;
+const answers = {};
+
+function renderSteps() {
+  const bar = document.getElementById('stepsBar');
+  bar.innerHTML = questions.map((q, i) => {
+    const cls = i < currentStep ? 'done' : i === currentStep ? 'active' : '';
+    return `<div class="step-dot ${cls}">${i < currentStep ? '✓' : i + 1}</div>`;
+  }).join('');
+}
+
+function renderQuestion() {
+  const q = questions[currentStep];
+  const div = document.getElementById('questionnaire');
+  div.innerHTML = `
+    <div class="question-card">
+      <h2>${q.title}</h2>
+      <p class="q-desc">${q.desc}</p>
+      <div class="options">
+        ${q.options.map(o => `
+          <div class="option ${answers[q.id] === o.value ? 'selected' : ''}" onclick="selectOption('${q.id}', '${o.value}', this)">
+            <div class="icon">${o.icon}</div>
+            <div class="opt-text">
+              <strong>${o.label}</strong>
+              <span>${o.desc}</span>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="btn-row">
+        ${currentStep > 0 ? `<button class="btn btn-ghost" onclick="prevStep()">← הקודם</button>` : ''}
+        <button class="btn btn-primary" id="nextBtn" ${!answers[q.id] ? 'disabled' : ''} onclick="nextStep()">
+          ${currentStep === questions.length - 1 ? '🔍 הצג המלצה' : 'הבא →'}
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function selectOption(qid, val, el) {
+  answers[qid] = val;
+  document.querySelectorAll('.option').forEach(o => o.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('nextBtn').disabled = false;
+}
+
+function nextStep() {
+  if (currentStep < questions.length - 1) {
+    currentStep++;
+    renderSteps();
+    renderQuestion();
+  } else {
+    showResults();
+  }
+}
+
+function prevStep() {
+  if (currentStep > 0) {
+    currentStep--;
+    renderSteps();
+    renderQuestion();
+  }
+}
+
+function showResults() {
+  document.getElementById('questionnaire').classList.add('hidden');
+  document.getElementById('results').classList.remove('hidden');
+  
+  const rec = getRecommendation(answers);
+  const top = rec.sorted[0];
+  const second = rec.sorted[1];
+  
+  const typeNames = { embedded:'מערכת משובצת', enterprise:'מערכת מידע ארגונית', comm:'מערכת תקשורת', iot:'פרויקט IoT', aiml:'מערכת AI/ML' };
+  
+  const spiVal = top.score > 6 ? '0.95+' : top.score > 3 ? '0.85-0.95' : '0.70-0.85';
+  const spiClass = top.score > 6 ? 'good' : top.score > 3 ? 'warn' : 'bad';
+  const cpiVal = top.score > 6 ? '0.92+' : top.score > 3 ? '0.82-0.92' : '0.70-0.82';
+  const fitVal = top.score > 6 ? 'גבוהה מאוד' : top.score > 3 ? 'גבוהה' : 'בינונית';
+  const fitClass = top.score > 6 ? 'good' : top.score > 3 ? 'warn' : 'bad';
+
+  document.getElementById('results').innerHTML = `
+    <div class="result-hero">
+      <div class="label">✦ ההמלצה עבור ${typeNames[answers.projectType]}</div>
+      <h2>${top.name}</h2>
+      <div class="sub">בשילוב עם ${second.name}</div>
+    </div>
+    
+    <div class="metrics">
+      <div class="metric"><div class="val ${spiClass}">${spiVal}</div><div class="lbl">SPI צפוי</div></div>
+      <div class="metric"><div class="val ${spiClass}">${cpiVal}</div><div class="lbl">CPI צפוי</div></div>
+      <div class="metric"><div class="val ${fitClass}">${fitVal}</div><div class="lbl">רמת התאמה</div></div>
+      <div class="metric"><div class="val good">${top.score}/16</div><div class="lbl">ציון כולל</div></div>
+    </div>
+    
+    <div class="rec-grid">
+      <div class="rec-card primary">
+        <span class="tag high">המלצה ראשית</span>
+        <h3>${top.name}</h3>
+        <p>${rec.descriptions.primary}</p>
+        <div class="source">מקורות: ${rec.descriptions.sources}</div>
+      </div>
+      <div class="rec-card secondary">
+        <span class="tag med">שיטה משלימה</span>
+        <h3>${second.name}</h3>
+        <p>שילוב שתי שיטות מניב את התוצאות הטובות ביותר. מומלץ לשלב את ${top.name} עם ${second.name} — בדומה לגישת Tesla שמשלבת CI/CD + MBE + Incremental.</p>
+        <div class="source">Aramali et al. (2024); Henderson et al. (2023)</div>
+      </div>
+    </div>
+    
+    <div class="avoid-section">
+      <h3>⚠️ שיטות שיש להימנע מהן</h3>
+      <p>${rec.descriptions.avoid}</p>
+    </div>
+    
+    <div class="rec-card" style="margin-bottom:24px">
+      <h3>📋 5 שלבי הפעולה המומלצים</h3>
+      <p style="margin-top:10px">
+        <strong>1. זיהוי סוג הפרויקט</strong> — סיווגתם: ${typeNames[answers.projectType]}<br><br>
+        <strong>2. הערכת פרמטרים</strong> — הפרמטרים שהזנתם מצביעים על ${top.name} כשיטה מומלצת<br><br>
+        <strong>3. בחירת שיטה</strong> — ${top.name} בשילוב ${second.name}<br><br>
+        <strong>4. הכנת סביבה ארגונית</strong> — הכשרת צוותים, תקשורת שקופה, כלים מתאימים (Aramali et al., 2024)<br><br>
+        <strong>5. ניטור מתמשך</strong> — מעקב אחר SPI, CPI, Defect Rate ושביעות רצון בעלי עניין
+      </p>
+    </div>
+    
+    <div class="rec-grid">
+      <div class="rec-card">
+        <h3>💡 תובנה מהמחקר</h3>
+        <p>הממד הסוציו-טכני קריטי: הצלחה = שיטה נכונה + סביבה ארגונית נכונה. ארגונים שהשקיעו בהכשרת צוותים ותקשורת השיגו תוצאות טובות יותר, גם כאשר השיטה לא הייתה אופטימלית.</p>
+      </div>
+      <div class="rec-card">
+        <h3>📊 דירוג כל השיטות</h3>
+        <p>${rec.sorted.map((m, i) => `${i+1}. ${m.name} — ציון ${m.score}`).join('<br>')}</p>
+      </div>
+    </div>
+    
+    <div class="btn-row" style="justify-content:center;margin-top:32px">
+      <button class="btn btn-primary" onclick="restart()">🔄 התחל מחדש</button>
+    </div>
+  `;
+}
+
+function restart() {
+  currentStep = 0;
+  Object.keys(answers).forEach(k => delete answers[k]);
+  document.getElementById('results').classList.add('hidden');
+  document.getElementById('questionnaire').classList.remove('hidden');
+  renderSteps();
+  renderQuestion();
+}
+
+// INIT
+renderSteps();
+renderQuestion();
+</script>
+</body>
+</html>
